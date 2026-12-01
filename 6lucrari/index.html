@@ -4255,6 +4255,28 @@ function generateQRDataURL(text) {
 // UTILS
 // ════════════════════════════════════════════════════════════
 // Fisher-Yates shuffle + random pick
+function enforceTwentyQuizQuestions(editedQuestions, baseQuestions) {
+  // A published complete quiz is always 20 different, valid questions.
+  // Edited questions keep priority; verified base questions fill deleted/invalid slots.
+  const out=[], seen=new Set();
+  for (const pool of [editedQuestions, baseQuestions]) {
+    for (const q of (Array.isArray(pool) ? pool : [])) {
+      if (!q || typeof q.q !== "string" || !q.q.trim() ||
+          !Array.isArray(q.o) || q.o.length !== 4 ||
+          !q.o.every(x => typeof x === "string" && x.trim()) ||
+          !Number.isInteger(q.c) || q.c < 0 || q.c > 3) continue;
+      const key=(q.q+"|"+(q.s||"")).normalize("NFD")
+        .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(q);
+      if (out.length === 20) return shufflePick(out, 20);
+    }
+  }
+  console.warn("Quiz question bank is incomplete:", out.length, "/ 20");
+  return shufflePick(out, 20);
+}
+
 function shufflePick(arr, n) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -8088,7 +8110,7 @@ function QuizScreen({student, studentName, studentGroup, studentSpec, labId, mod
     const init = () => {
       const base = module._questions || ((_getQBank(lang)[labId] || LP4B_QUESTIONS)[module.id] || []);
       const all = applyQuizEdits(labId, module.id, base);
-      setQs(shufflePick(all, module.count || all.length));
+      setQs(enforceTwentyQuizQuestions(all, base));
       setStartT(Date.now());
       setQuizLoaded(true);
     };
