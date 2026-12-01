@@ -1,3 +1,5 @@
+> **FELÜLÍRVA / Superseded (2026-12-01):** A három hiányzó PPTX megérkezett, a kérdésbankok elkészültek. Ez a korábbi hiánylistát tartalmazó dokumentum történeti archívum. **Az aktuális 480 kérdéses, tételes forrásjegyzék:** [Quiz–PPT audit · 2026-12-01](quiz-ppt-audit-2026-12-01.md).
+
 # 12 LP Quiz Complet – PPT-forrásellenőrzés
 
 Dátum: 2026-11-24. Forrás: a `prezentari/content/lp*-gz.js` / `lp6b.js` állományokban megőrzött, eredeti PowerPointból kinyert diatartalom és a gyökér `index.html` kérdésbankjai.
