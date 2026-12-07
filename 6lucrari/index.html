@@ -4814,12 +4814,7 @@ function HomePage({onAdminLogin, onJoinToken}) {
 
             <label style={{display:"block",fontSize:11,color:"#6366f1",fontWeight:700,textTransform:"uppercase",letterSpacing:".1em",marginBottom:6}}>{T("login_prof")||"Profesor"}</label>
             <div style={{position:"relative",marginBottom:14}}>
-              <select
-                style={{width:"100%",background:teacher?"#fff":"#F8FAFF",border:`1.5px solid ${err&&!teacher?"#fca5a5":"#e0e7ff"}`,borderRadius:10,padding:"12px 40px 12px 14px",color:teacher?"#1e293b":"#94a3b8",fontSize:14,boxSizing:"border-box",outline:"none",appearance:"none",cursor:"pointer",transition:"border-color .15s"}}
-                value={teacher} onChange={e=>{setTeacher(e.target.value);setErr("");}}>
-                <option value="">— Selectați numele —</option>
-                {Object.keys(TEACHERS).map(t=><option key={t} value={t}>{t}</option>)}
-              </select>
+              <ChoiceGrid6 value={teacher} onSelect={v=>{setTeacher(v);setErr("");}} options={[{value:"",label:"— Selectați numele —"},...Object.keys(TEACHERS).map(t=>({value:t,label:t}))]} label="Profesor"/>
               <div style={{position:"absolute",right:14,top:"50%",transform:"translateY(-50%)",color:"#a5b4fc",pointerEvents:"none",fontSize:11,fontWeight:700}}>▾</div>
             </div>
 
@@ -4874,10 +4869,7 @@ function AdminLogin({onSuccess, onBack}) {
         <h2 style={{color:"#f1f5f9", margin:"0 0 4px", fontSize:22}}>{T("login_title")||"Panou Profesor"}</h2>
         <p style={{color:"#64748b",fontSize:13,margin:"0 0 20px"}}>{T("login_sub")||"Generează coduri QR și urmărești rezultatele"}</p>
         <label style={{...S.label, textAlign:"left", display:"block"}}>{T("login_prof")||"Profesor"}</label>
-        <select style={{...S.input, marginBottom:12}} value={teacher} onChange={e=>{setTeacher(e.target.value);setPw("");setErr("")}}>
-          <option value="">— Selectați numele —</option>
-          {Object.keys(TEACHERS).map(t=><option key={t} value={t}>{t}</option>)}
-        </select>
+        <ChoiceGrid6 value={teacher} onSelect={v=>{setTeacher(v);setPw("");setErr("");}} options={[{value:"",label:"— Selectați numele —"},...Object.keys(TEACHERS).map(t=>({value:t,label:t}))]} label="Profesor"/>
         <label style={{...S.label, textAlign:"left", display:"block"}}>{T("login_pass")||"Parolă"}</label>
         <input style={S.input} type="password" placeholder="••••••••" value={pw}
           onChange={e=>{setPw(e.target.value);setErr("")}} onKeyDown={e=>e.key==="Enter"&&go()}/>
@@ -5120,6 +5112,34 @@ function SixStudioSidebar({tab,onTab,onBack,open,onClose}){
     {open && <button className="studio-menu-overlay" type="button"
       aria-label="Închide meniul" onClick={onClose}/>}
   </>;
+}
+
+/* 6 LP: keyboard-accessible direct choices, without dropdown controls.
+ * Presentation only: all existing setters and selected values are reused. */
+function ChoiceGrid6({value,onSelect,options,label,compact=false,cards=false}){
+  const list=options||[];
+  return (
+    <div role="group" aria-label={label||"Opțiuni"} className={"choice-grid-six"+(compact?" choice-grid-six-compact":"")+(cards?" choice-grid-six-cards":"")}
+      style={{display:"flex",flexWrap:"wrap",gap:8,alignContent:"flex-start",maxHeight:list.length>18?230:undefined,overflowY:list.length>18?"auto":undefined,
+        borderRadius:12,padding:list.length>18?5:0,marginBottom:cards?18:compact?0:12,minWidth:0}}>
+      {list.map((item,i)=>{
+        const active=String(value??"")===String(item.value??"");
+        return <button key={String(item.value??i)} type="button" aria-pressed={active}
+          onClick={()=>onSelect(item.value)}
+          title={item.label}
+          style={{cursor:"pointer",display:"inline-flex",alignItems:"center",gap:7,textAlign:"left",
+            minHeight:cards?72:38,minWidth:cards?138:0,maxWidth:"100%",overflowWrap:"anywhere",
+            flex:cards?"1 1 155px":"0 1 auto",padding:cards?"11px 13px":"8px 12px",
+            borderRadius:11,border:active?"2px solid #5366cf":"1px solid #dfe6f2",
+            background:active?"#eef2ff":"#fff",color:active?"#354ab1":"#465671",
+            fontSize:cards?12:12.5,fontWeight:active?800:600,lineHeight:1.35,
+            boxShadow:active?"0 3px 11px rgba(83,102,207,.1)":"none"}}>
+          {item.icon&&<span aria-hidden="true" style={{fontSize:21}}>{item.icon}</span>}
+          <span>{item.label}</span>{active&&<span aria-hidden="true">✓</span>}
+        </button>;
+      })}
+    </div>
+  );
 }
 
 function AdminPanel({onBack, teacherName}) {
@@ -5375,19 +5395,7 @@ function AdminPanel({onBack, teacherName}) {
           </div>
           <div className="workspace-intro-tools studio-heading-tools">
             <label className="workspace-jump-label" htmlFor="workspace-jump-6">Navigare rapidă</label>
-            <select className="workspace-jump" id="workspace-jump-6" value={tab} onChange={e=>setTab(e.target.value)}>
-                <option value="qr">Generează QR</option>
-                <option value="preview">Quiz</option>
-                <option value="activities">Activități</option>
-                <option value="results">Rezultate</option>
-                <option value="quizAverages">Medii Quiz</option>
-                <option value="examResults">Rezultate examen</option>
-                <option value="laborator">Laborator animat</option>
-                <option value="prezentari">Prezentări</option>
-                <option value="prezenta">Prezență</option>
-                <option value="fisiere">Fișiere</option>
-                <option value="nomenclator">Nomenclator</option>
-            </select>
+            <ChoiceGrid6 value={tab} onSelect={setTab} options={[{value:"qr",label:"Generează QR"},{value:"preview",label:"Quiz"},{value:"activities",label:"Activități"},{value:"results",label:"Rezultate"},{value:"quizAverages",label:"Medii Quiz"},{value:"examResults",label:"Rezultate examen"},{value:"laborator",label:"Laborator animat"},{value:"prezentari",label:"Prezentări"},{value:"prezenta",label:"Prezență"},{value:"fisiere",label:"Fișiere"},{value:"nomenclator",label:"Nomenclator"}]} label="Navigare rapidă" compact/>
             <span className="workspace-pill">● 6 LP · RO</span>
           </div>
         </div>
@@ -5422,27 +5430,13 @@ function AdminPanel({onBack, teacherName}) {
               </div>
 
               <label style={S.label}>Selectează practica</label>
-              <select style={{...S.input,marginBottom:16}}
-                value={selLab.id} onChange={e=>setSelLab(LABS.find(l=>l.id===e.target.value))}>
-                {LABS.map(l=>(
-                  <option key={l.id} value={l.id}>{l.code} – {l.title}{!l.ready?" (în pregătire)":""}</option>
-                ))}
-              </select>
+              <ChoiceGrid6 value={selLab.id} onSelect={v=>setSelLab(LABS.find(l=>l.id===v))} options={LABS.map(l=>({value:l.id,label:l.code+" · "+l.title+(!l.ready?" (în pregătire)":"") ,icon:l.icon}))} label="Selectează practica" cards/>
 
               <label style={S.label}>📅 Clasificare sesiune <span style={{fontWeight:400,color:"#6a9a80",fontSize:12}}>(opțional)</span></label>
-              <select style={{...S.input, marginBottom:8}} value={semSpec} onChange={e=>setSemSpec(e.target.value)}>
-                <option value="">— Specializare —</option>
-                {nomenclator.specializations.map(s=><option key={s} value={s}>{s}</option>)}
-              </select>
+              <ChoiceGrid6 value={semSpec} onSelect={setSemSpec} options={[{value:"",label:"Fără specializare"},...nomenclator.specializations.map(s=>({value:s,label:s}))]} label="Specializare"/>
               <div style={{display:"flex",gap:8,marginBottom:16}}>
-                <select style={{...S.input,flex:1}} value={semYear} onChange={e=>setSemYear(e.target.value)}>
-                  <option value="">— An —</option>
-                  {nomenclator.years.map(y=><option key={y} value={y}>{y}</option>)}
-                </select>
-                <select style={{...S.input,flex:1}} value={semMod} onChange={e=>setSemMod(e.target.value)}>
-                  <option value="">— Modul —</option>
-                  {nomenclator.modules.map(m=><option key={m} value={m}>{m}</option>)}
-                </select>
+                <ChoiceGrid6 value={semYear} onSelect={setSemYear} options={[{value:"",label:"Fără an"},...nomenclator.years.map(y=>({value:y,label:y}))]} label="An"/>
+                <ChoiceGrid6 value={semMod} onSelect={setSemMod} options={[{value:"",label:"Fără modul"},...nomenclator.modules.map(m=>({value:m,label:m}))]} label="Modul"/>
               </div>
               {semester && <div style={{background:"#EEF2FF",border:"1px solid #c7d2fe",borderRadius:8,padding:"6px 12px",marginBottom:16,fontSize:13,color:"#6366f1",fontWeight:600}}>📅 {semester}</div>}
 
@@ -5627,24 +5621,10 @@ function AdminPanel({onBack, teacherName}) {
             {/* filters + export */}
             <div style={{display:"flex",gap:10,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
               <input style={{...S.input,flex:1,minWidth:160}} placeholder={T("res_search")} value={nameFilter} onChange={e=>setNameFilter(e.target.value)}/>
-              <select style={{...S.input,width:"auto",minWidth:140}} value={semFilter} onChange={e=>setSemFilter(e.target.value)}>
-                <option value="all">📅 Toate semestrele</option>
-                {allSemesters.map(s=><option key={s} value={s}>{s}</option>)}
-                <option value="">Fără semestru</option>
-              </select>
-              <select style={{...S.input,width:"auto",minWidth:150}} value={specFilter} onChange={e=>setSpecFilter(e.target.value)}>
-                <option value="all">🎓 Toate specializările</option>
-                {allSpecs.map(s=><option key={s} value={s}>{s}</option>)}
-                <option value="">Fără specializare</option>
-              </select>
-              <select style={{...S.input,width:"auto",minWidth:120}} value={grpFilter} onChange={e=>setGrpFilter(e.target.value)}>
-                <option value="all">Toate grupele</option>
-                {allGroups.map(g=><option key={g} value={g}>{g}</option>)}
-              </select>
-              <select style={{...S.input,width:"auto",minWidth:120}} value={labFilter} onChange={e=>setLabFilter(e.target.value)}>
-                <option value="all">Toate lab-urile</option>
-                {LABS.map(l=><option key={l.id} value={l.id}>{l.code}</option>)}
-              </select>
+              <ChoiceGrid6 value={semFilter} onSelect={setSemFilter} options={[{value:"all",label:"Toate semestrele"},...allSemesters.map(s=>({value:s,label:s})),{value:"",label:"Fără semestru"}]} label="Semestru" compact/>
+              <ChoiceGrid6 value={specFilter} onSelect={setSpecFilter} options={[{value:"all",label:"Toate specializările"},...allSpecs.map(s=>({value:s,label:s})),{value:"",label:"Fără specializare"}]} label="Specializare" compact/>
+              <ChoiceGrid6 value={grpFilter} onSelect={setGrpFilter} options={[{value:"all",label:"Toate grupele"},...allGroups.map(g=>({value:g,label:g}))]} label="Grupă" compact/>
+              <ChoiceGrid6 value={labFilter} onSelect={setLabFilter} options={[{value:"all",label:"Toate LP-urile"},...LABS.map(l=>({value:l.id,label:l.code}))]} label="LP" compact/>
               <button style={{...S.btnG,width:"auto",padding:"10px 16px",fontSize:13,background:"linear-gradient(135deg,#059669,#047857)"}} onClick={exportCSV}>
                 📥 CSV
               </button>
@@ -6146,13 +6126,8 @@ function ExamResultsPanel({results, onRefresh}) {
       </div>
 
       <div style={{background:"#fff",border:"1px solid #e0e7ff",borderRadius:14,padding:14,marginBottom:16,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
-        <select value={yearFilter} onChange={e=>setYearFilter(e.target.value)} style={{...S.input,padding:"10px 12px",fontSize:13}}>
-          <option value="all">Toți anii</option>
-          {years.map(y=><option key={y} value={y}>{y}</option>)}
-        </select>
-        <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={{...S.input,padding:"10px 12px",fontSize:13}}>
-          {statuses.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
+        <ChoiceGrid6 value={yearFilter} onSelect={setYearFilter} options={[{value:"all",label:"Toți anii"},...years.map(y=>({value:y,label:y}))]} label="An" compact/>
+        <ChoiceGrid6 value={statusFilter} onSelect={setStatusFilter} options={statuses.map(s=>({value:s.id,label:s.label}))} label="Status" compact/>
         <input type="date" value={dateFilter} onChange={e=>setDateFilter(e.target.value)} style={{...S.input,padding:"10px 12px",fontSize:13}} />
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Caută nume sau matricol..." style={{...S.input,padding:"10px 12px",fontSize:13}} />
       </div>
@@ -7821,10 +7796,7 @@ function StudentLogin({session, onLogin}) {
           </div>
         </div>}
         {isGroupActivity&&<><label style={S.label}>{lang==="en"?"Case":"Caz"}</label>
-          <select style={{...S.input,marginBottom:16}} value={group} onChange={e=>{setGroup(e.target.value);setErr("");}}>
-            <option value="">{lang==="en"?"— Select case 1–5 —":"— Selectați cazul 1–5 —"}</option>
-            {Array.from({length:5},(_,i)=><option key={i+1} value={String(i+1)}>{lang==="en"?"Case ":"Cazul "}{i+1}</option>)}
-          </select></>}
+          <ChoiceGrid6 value={group} onSelect={v=>{setGroup(v);setErr("");}} options={[{value:"",label:lang==="en"?"— Select case —":"— Selectați cazul —"},...Array.from({length:5},(_,i)=>({value:String(i+1),label:(lang==="en"?"Case ":"Cazul ")+(i+1)}))]} label="Caz"/></>}
         {err && <p style={{color:"#dc2626",fontSize:13,margin:"0 0 10px",fontWeight:600}}>{err}</p>}
         <button style={S.btnG} onClick={go}>{isGroupActivity?(lang==="en"?"Enter group activity →":"Intră în activitatea de grup →"):isLivePresentation?(lang==="en"?"Join live presentation →":"Intră în prezentarea live →"):(lang==="en"?"Enter quiz →":"Intră la quiz →")}</button>
       </div>
@@ -8880,18 +8852,9 @@ function PrezentaTab({results, labs}) {
 
       {/* Filters */}
       <div className="studio-attendance-filters" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14,background:"#fff",padding:"10px 12px",borderRadius:12,border:"1px solid #e0e7ff"}}>
-        <select style={sS} value={yearFilter} onChange={e=>setYearFilter(e.target.value)}>
-          <option value="all">📅 Toți anii</option>
-          {["Anul I","Anul II","Anul III","Anul IV","Anul V","Anul VI"].map(y=><option key={y} value={y}>{y}</option>)}
-        </select>
-        <select style={sS} value={specFilter} onChange={e=>setSpecFilter(e.target.value)}>
-          <option value="all">🎓 Toate specializările</option>
-          {specs.map(s=><option key={s} value={s}>{s}</option>)}
-        </select>
-        <select style={sS} value={grpFilter} onChange={e=>setGrpFilter(e.target.value)}>
-          <option value="all">👥 Toate grupele</option>
-          {groups.map(g=><option key={g} value={g}>Grupa {g}</option>)}
-        </select>
+        <ChoiceGrid6 value={yearFilter} onSelect={setYearFilter} options={[{value:"all",label:"Toți anii"},...["Anul I","Anul II","Anul III","Anul IV","Anul V","Anul VI"].map(y=>({value:y,label:y}))]} label="An" compact/>
+        <ChoiceGrid6 value={specFilter} onSelect={setSpecFilter} options={[{value:"all",label:"Toate specializările"},...specs.map(s=>({value:s,label:s}))]} label="Specializare" compact/>
+        <ChoiceGrid6 value={grpFilter} onSelect={setGrpFilter} options={[{value:"all",label:"Toate grupele"},...groups.map(g=>({value:g,label:"Grupa "+g}))]} label="Grupă" compact/>
         {(yearFilter!=="all"||grpFilter!=="all"||specFilter!=="all") && (
           <button onClick={()=>{setYearFilter("all");setGrpFilter("all");setSpecFilter("all");}}
             style={{...sS,background:"#fef2f2",color:"#dc2626",border:"1.5px solid #fecaca",fontWeight:600}}>
@@ -9203,10 +9166,7 @@ function ExamBankPanel({mode, selLab}) {
 
       {/* Filters */}
       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
-        <select style={sS} value={filterLP} onChange={e=>setFilterLP(e.target.value)}>
-          <option value="all">🔬 Toate LP-urile</option>
-          {lpOrder.map(lp=><option key={lp} value={lp}>{lp.toUpperCase()}</option>)}
-        </select>
+        <ChoiceGrid6 value={filterLP} onSelect={setFilterLP} options={[{value:"all",label:"Toate LP-urile"},...lpOrder.map(lp=>({value:lp,label:lp.toUpperCase()}))]} label="LP" compact/>
         <input style={{...sS,flex:1,minWidth:160}} placeholder="🔍 Caută în întrebări..."
           value={search} onChange={e=>setSearch(e.target.value)}/>
       </div>
