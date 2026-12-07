@@ -5057,20 +5057,51 @@ function AdminPanel({onBack, teacherName}) {
               )}
 
               <label style={S.label}>📅 Clasificare sesiune <span style={{fontWeight:400,color:"#6a9a80",fontSize:12}}>(opțional)</span></label>
-              <select style={{...S.input, marginBottom:8}} value={semSpec} onChange={e=>setSemSpec(e.target.value)}>
-                <option value="">— Specializare —</option>
-                {nomenclator.specializations.map(s=><option key={s} value={s}>{s}</option>)}
-              </select>
-              <div style={{display:"flex",gap:8,marginBottom:16}}>
-                <select style={{...S.input,flex:1}} value={semYear} onChange={e=>setSemYear(e.target.value)}>
-                  <option value="">— An —</option>
-                  {nomenclator.years.map(y=><option key={y} value={y}>{y}</option>)}
-                </select>
-                <select style={{...S.input,flex:1}} value={semMod} onChange={e=>setSemMod(e.target.value)}>
-                  <option value="">— Modul —</option>
-                  {nomenclator.modules.map(m=><option key={m} value={m}>{m}</option>)}
-                </select>
-              </div>
+              {lang==="ro" ? (
+                <div style={{display:"grid",gap:14,marginBottom:16}}>
+                  {[
+                    {label:"Specializare",options:nomenclator.specializations,value:semSpec,onSelect:setSemSpec},
+                    {label:"An",options:nomenclator.years,value:semYear,onSelect:setSemYear},
+                    {label:"Modul",options:nomenclator.modules,value:semMod,onSelect:setSemMod}
+                  ].map(field=>(
+                    <div key={field.label}>
+                      <div style={{fontSize:12,fontWeight:800,color:"#405270",marginBottom:8}}>{field.label}</div>
+                      <div role="group" aria-label={field.label} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                        {[{value:"",label:"Fără selecție"},...field.options.map(option=>({value:option,label:option}))].map(option=>{
+                          const selected=field.value===option.value;
+                          return (
+                            <button key={String(option.value)} type="button" aria-pressed={selected}
+                              onClick={()=>field.onSelect(option.value)}
+                              style={{minHeight:39,padding:"9px 13px",borderRadius:10,cursor:"pointer",
+                                background:selected?"#eef2ff":"#fff",color:selected?"#364ab5":"#53657f",
+                                border:selected?"2px solid #5366cf":"1px solid #dfe6f1",
+                                fontSize:12,fontWeight:selected?800:600,boxShadow:selected?"0 3px 10px rgba(83,102,207,.1)":"none"}}>
+                              {option.label}{selected?" ✓":""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <select style={{...S.input, marginBottom:8}} value={semSpec} onChange={e=>setSemSpec(e.target.value)}>
+                    <option value="">— Specializare —</option>
+                    {nomenclator.specializations.map(s=><option key={s} value={s}>{s}</option>)}
+                  </select>
+                  <div style={{display:"flex",gap:8,marginBottom:16}}>
+                    <select style={{...S.input,flex:1}} value={semYear} onChange={e=>setSemYear(e.target.value)}>
+                      <option value="">— An —</option>
+                      {nomenclator.years.map(y=><option key={y} value={y}>{y}</option>)}
+                    </select>
+                    <select style={{...S.input,flex:1}} value={semMod} onChange={e=>setSemMod(e.target.value)}>
+                      <option value="">— Modul —</option>
+                      {nomenclator.modules.map(m=><option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                </>
+              )}
               {semester && <div style={{background:"#EEF2FF",border:"1px solid #c7d2fe",borderRadius:8,padding:"6px 12px",marginBottom:16,fontSize:13,color:"#6366f1",fontWeight:600}}>📅 {semester}</div>}
 
               <label style={S.label}>Tip activitate</label>
