@@ -5021,13 +5021,40 @@ function AdminPanel({onBack, teacherName}) {
             <div style={{background:"#fff",borderRadius:16,padding:24,border:"1px solid #e0e7ff",boxShadow:"0 4px 24px rgba(99,102,241,0.06)"}}>
               <h3 style={{color:"#1e1b4b",fontSize:16,margin:"0 0 20px",fontWeight:700}}>⚙️ Configurare sesiune</h3>
 
-              <label style={S.label}>Selectează practica</label>
-              <select style={{...S.input,marginBottom:16}}
-                value={selLab.id} onChange={e=>setSelLab(LABS.find(l=>l.id===e.target.value))}>
-                {LABS.map(l=>(
-                  <option key={l.id} value={l.id}>{l.code} – {l.title}{!l.ready?" (în pregătire)":""}</option>
-                ))}
-              </select>
+              {lang==="ro" ? (
+                <div style={{marginBottom:20}}>
+                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:12,flexWrap:"wrap"}}>
+                    <label style={{...S.label,margin:0}}>Selectează lucrarea practică</label>
+                    <span style={{fontSize:12,color:"#5267b8",fontWeight:800}}>{selLab.code} · selectată</span>
+                  </div>
+                  <div role="group" aria-label="Selectează lucrarea practică" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:10}}>
+                    {LABS.map(l=>(
+                      <button key={l.id} type="button" aria-pressed={selLab.id===l.id}
+                        onClick={()=>setSelLab(l)}
+                        style={{display:"flex",alignItems:"flex-start",gap:9,textAlign:"left",minHeight:83,padding:"13px 10px",borderRadius:13,cursor:"pointer",
+                          background:selLab.id===l.id?"#eef2ff":"#fff",border:selLab.id===l.id?"2px solid #5366cf":"1px solid #e1e8f3",
+                          boxShadow:selLab.id===l.id?"0 4px 14px rgba(83,102,207,.12)":"none"}}>
+                        <span aria-hidden="true" style={{fontSize:21,lineHeight:1.2}}>{l.icon}</span>
+                        <span style={{minWidth:0,display:"flex",flexDirection:"column",gap:4}}>
+                          <strong style={{fontSize:12,color:"#263958"}}>{l.code}{selLab.id===l.id?" ✓":""}</strong>
+                          <span style={{fontSize:11,lineHeight:1.35,color:"#60718a",overflowWrap:"anywhere"}}>{l.title}</span>
+                          {!l.ready&&<span style={{fontSize:10,color:"#b45309"}}>În pregătire</span>}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <label style={S.label}>Selectează practica</label>
+                  <select style={{...S.input,marginBottom:16}}
+                    value={selLab.id} onChange={e=>setSelLab(LABS.find(l=>l.id===e.target.value))}>
+                    {LABS.map(l=>(
+                      <option key={l.id} value={l.id}>{l.code} – {l.title}{!l.ready?" (în pregătire)":""}</option>
+                    ))}
+                  </select>
+                </>
+              )}
 
               <label style={S.label}>📅 Clasificare sesiune <span style={{fontWeight:400,color:"#6a9a80",fontSize:12}}>(opțional)</span></label>
               <select style={{...S.input, marginBottom:8}} value={semSpec} onChange={e=>setSemSpec(e.target.value)}>
