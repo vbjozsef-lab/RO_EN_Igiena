@@ -3147,7 +3147,7 @@ async function activityWriteEvent(kind,f,payload,session,student,moduleTitle){
   return true;
 }
 
-async function loadActivityRoom(session,student,f,target=14){
+async function loadActivityRoom(session,student,f,target=null){
   const token=encodeURIComponent(session?.token||"");
   const group=encodeURIComponent(String(student?.group||""));
   // Before reveal, fetch metadata only. Teammates' answer text is not even
@@ -3159,7 +3159,7 @@ async function loadActivityRoom(session,student,f,target=14){
   const metaMemberCount=new Set(metaMembers.map(activityRowKey)).size;
   const metaUnlocked=metaRows.some(r=>r.module==="activity_unlock_"+f.id);
   let rows=metaRows;
-  if(metaUnlocked||metaMemberCount>=Number(target||14)){
+  if(metaUnlocked||(Number(target)>0&&metaMemberCount>=Number(target))){
     const full=await sb(`results?session_id=eq.${token}&grp=eq.${group}&select=name,grp,module,module_title,answers_text,created_at&order=created_at.asc`);
     if(!full.ok) throw new Error("Room reveal failed");
     rows=(await full.json()).filter(r=>String(r.module||"").startsWith("activity_")&&String(r.module||"").endsWith("_"+f.id));
@@ -3228,7 +3228,7 @@ function TeamMissionScreen({session,student,onBack}){
   const refresh=React.useCallback(async()=>{
     if(!f)return;
     try{
-      const next=await loadActivityRoom(session,student,f,Number(session?.teamSize)||14);
+      const next=await loadActivityRoom(session,student,f,session?.teamSize);
       setRoom(next);
       const mine=(next.members||[]).find(r=>activityRowKey(r)===activityStudentKey(student));
       if(mine){
@@ -3248,7 +3248,7 @@ function TeamMissionScreen({session,student,onBack}){
     if(!confirm("Sunteți sigur(ă) că doriți să trimiteți răspunsul? După trimitere, acesta nu mai poate fi modificat."))return;
     setSaving(true);
     try{
-      const latest=await loadActivityRoom(session,student,f,Number(session?.teamSize)||14);
+      const latest=await loadActivityRoom(session,student,f,session?.teamSize);
       const already=(latest.members||[]).some(r=>activityRowKey(r)===activityStudentKey(student));
       if(already){setRoom(latest);setSubmitted({answer:"Răspuns deja înregistrat."});return;}
       await activityWriteEvent("member",f,{
@@ -4765,7 +4765,6 @@ function AdminPanel({onBack, teacherName}) {
   const [timeLeft, setTimeLeft]   = useState(0);
   const [generating, setGenerating] = useState(false);
   const [activityType, setActivityType] = useState('quiz');  // quiz | fisa | exam
-  const [teamSize, setTeamSize]     = useState(14);
   const [roomOverview, setRoomOverview] = useState({});
   const [unlockingGroup, setUnlockingGroup] = useState(null);
   const [unlockMsg, setUnlockMsg] = useState("");
@@ -4833,9 +4832,9 @@ function AdminPanel({onBack, teacherName}) {
       const token = generateToken();
       const expiresAt = Date.now() + duration * 60 * 1000;
       const fisaCode = activityType==='fisa' ? selLab.code+'-FISA' : activityType==='exam' ? selLab.code+'-EXAM' : selLab.code;
-      const session = { token, labId: selLab.id, labTitle: selLab.title, labCode: fisaCode, duration, expiresAt, createdAt: Date.now(), usedBy:[], teacher: teacherName, semester: semester.trim(), lang, teamSize: activityType==='fisa' ? teamSize : undefined };
+      const session = { token, labId: selLab.id, labTitle: selLab.title, labCode: fisaCode, duration, expiresAt, createdAt: Date.now(), usedBy:[], teacher: teacherName, semester: semester.trim(), lang };
       await addSession(session);
-      const url = `${getBaseURL()}?token=${token}&lang=${lang}${activityType==='fisa' ? `&teamSize=${teamSize}` : ''}`;
+      const url = `${getBaseURL()}?token=${token}&lang=${lang}`;
       const dataURL = await generateQRDataURL(url);
       setQrDataURL(dataURL);
       setActiveSession(session);
@@ -5116,17 +5115,8 @@ function AdminPanel({onBack, teacherName}) {
                 ))}
               </div>
               {activityType==="fisa" && <div style={{background:"#FFFBEB",border:"1px solid #fde68a",borderRadius:9,padding:"8px 14px",marginBottom:16,fontSize:12,color:"#92400e"}}>
-                📱 Fiecare student scanează același cod pe telefonul propriu, alege grupa 1–6 și primește automat un rol individual.<br/>
-                Cele 6 roluri de bază sunt păstrate pentru orice grupă de 6–14 studenți; participanții suplimentari primesc sarcini distincte. Răspunsurile rămân sigilate până când toți termină.
-              </div>}
-
-              {activityType==="fisa" && <div style={{marginBottom:16}}>
-                <label style={S.label}>👥 Număr așteptat de studenți / grupă</label>
-                <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                  {[6,8,10,12,14].map(n=><button key={n} onClick={()=>setTeamSize(n)} style={{flex:1,padding:"8px 4px",borderRadius:8,border:`1.5px solid ${teamSize===n?"#a5b4fc":"#e0e7ff"}`,background:teamSize===n?"#EEF2FF":"#F8FAFF",color:teamSize===n?"#6366f1":"#64748b",fontWeight:teamSize===n?700:500,cursor:"pointer"}}>{n}</button>)}
-                  <input type="number" min="6" max="14" value={teamSize} onChange={e=>setTeamSize(Math.min(14,Math.max(6,Number(e.target.value)||14)))} style={{...S.input,width:72,textAlign:"center",padding:"8px 4px"}} title="6–14"/>
-                </div>
-                <p style={{fontSize:11,color:"#64748b",margin:"6px 0 0"}}>Selectați numărul prezent real (6–14). Sinteza se deschide automat după {teamSize} contribuții individuale.</p>
+                📱 Studenții scanează același cod QR și participă la activitate cu numărul de persoane conectate efectiv.<br/>
+                Nu este necesară stabilirea dinainte a numărului de participanți. Profesorul deschide sinteza când grupul este pregătit.
               </div>}
 
               <label style={S.label}>Durată valabilitate QR</label>
@@ -5211,7 +5201,7 @@ function AdminPanel({onBack, teacherName}) {
                     <div style={{background:"#fff",border:"1px solid #dbe7f1",borderRadius:12,padding:12,width:"100%",marginBottom:12}}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:9}}>
                         <strong style={{fontSize:12,color:"#0f2742"}}>Săli de grup · în direct</strong>
-                        <span style={{fontSize:10,color:"#64748b"}}>țintă: {activeSession.teamSize||14}/grupă</span>
+                        <span style={{fontSize:10,color:"#64748b"}}>Participanți în timp real</span>
                       </div>
                       <div style={{fontSize:10,color:"#64748b",lineHeight:1.45,background:"#f8fafc",borderRadius:8,padding:"7px 8px",marginBottom:8}}>„Deschide sinteza” nu deschide o pagină în panoul profesorului. Deblochează contribuțiile pe telefoanele studenților, astfel încât aceștia să le vadă și să pregătească decizia comună.</div>
                       {unlockMsg&&<div style={{fontSize:10,color:"#166534",background:"#ecfdf5",border:"1px solid #86efac",borderRadius:8,padding:"7px 8px",marginBottom:8}}>✓ {unlockMsg}</div>}
@@ -5220,12 +5210,11 @@ function AdminPanel({onBack, teacherName}) {
                           const state=roomOverview[String(g)]||{};
                           const mission=getActiveFiseForLab(activeSession.labId,lang)[g-1];
                           const completed=state.memberCount||0;
-                          const target=activeSession.teamSize||14;
-                          const opened=state.unlocked||completed>=target;
+                          const opened=state.unlocked||Boolean(activeSession.teamSize&&completed>=activeSession.teamSize);
                           return <div key={g} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:8,alignItems:"center",background:state.final?"#ecfdf5":"#f8fafc",border:"1px solid "+(opened?"#86efac":"#e2e8f0"),borderRadius:9,padding:"8px 9px"}}>
                             <div style={{minWidth:0}}>
                               <div style={{fontSize:11,fontWeight:750,color:"#0f2742",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>Grupa {g}{mission?.title?" · "+mission.title:""}</div>
-                              <div style={{fontSize:10,color:"#64748b",marginTop:2}}>conectați {state.joinCount||0} · au trimis {completed}/{target} {state.final?"· raport final ✓":opened?`· sinteză deschisă · aprobări ${state.approvalCount||0}/${completed}`:"· răspunsuri sigilate"}</div>
+                              <div style={{fontSize:10,color:"#64748b",marginTop:2}}>conectați {state.joinCount||0} · au trimis {completed} {state.final?"· raport final ✓":opened?`· sinteză deschisă · aprobări ${state.approvalCount||0}/${completed}`:"· răspunsuri sigilate"}</div>
                             </div>
                             {!state.final && <button disabled={!mission||!(state.joinCount||0)||opened||unlockingGroup===g} onClick={async()=>{
                               if(!confirm(`Deschideți sinteza pentru grupa ${g}? Răspunsurile individuale vor deveni vizibile pe telefoanele membrilor care au contribuit.`))return;
@@ -8882,7 +8871,7 @@ function App() {
   if (screen==="admin")       return <AdminPanel teacherName={teacherName} onBack={()=>setScreen("teacherHub")}/>;
   if (screen==="tokenJoin")   return (
     <TokenJoin token={pendingToken}
-      onValid={s=>{const sl=resolveSessionLang(s, lang); const rawSize=new URLSearchParams(window.location.search).get("teamSize"); const qrTeamSize=Math.min(14,Math.max(6,parseInt(rawSize||"14",10)||14)); setLang(sl); try{localStorage.setItem("igiena_lang",sl);}catch(e){} setSession({...s, lang:sl, teamSize:qrTeamSize}); setScreen(s?.labCode?.endsWith("-EXAM")?"exam_code":"studentLogin");}}
+      onValid={s=>{const sl=resolveSessionLang(s, lang); const rawSize=new URLSearchParams(window.location.search).get("teamSize"); const qrTeamSize=rawSize?Math.min(14,Math.max(6,parseInt(rawSize,10)||14)):undefined; setLang(sl); try{localStorage.setItem("igiena_lang",sl);}catch(e){} setSession({...s, lang:sl, teamSize:qrTeamSize??s?.teamSize}); setScreen(s?.labCode?.endsWith("-EXAM")?"exam_code":"studentLogin");}}
       onInvalid={msg=>{setErrMsg(msg);setScreen("error");}}/>
   );
   if (screen==="error")       return <ErrorScreen message={errMsg} onBack={()=>{setScreen("home");window.history.pushState({},"",window.location.pathname);}}/>;
