@@ -52,7 +52,7 @@ function normalizeQuestion(q){
 }
 function validQuestion(q){
  if(!q||!q.q||q.q.length<6||!Array.isArray(q.o)||q.o.length<2||q.o.length>10||q.o.some(x=>!String(x).trim()))return false;
- if(new Set(q.o.map(x=>x.trim().toLowerCase())).size!==q.o.length)return false;
+ // Original Word exams may contain repeated options; preserve the teacher-marked positions.
  const cs=correctIndexes(q);
  return cs.length>=1&&cs.length<=q.o.length&&new Set(cs).size===cs.length&&cs.every(i=>Number.isInteger(i)&&i>=0&&i<q.o.length)&&(!isMulti(q)||cs.length>=2);
 }
