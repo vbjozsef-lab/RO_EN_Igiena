@@ -76,28 +76,28 @@ a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;te
       const rows=await response.json(),seen=new Set(),exams=[];
       for(const row of rows){if(!row.lab_code||seen.has(row.lab_code))continue;seen.add(row.lab_code);exams.push(row)}
       const markerQuery="?lab_id=eq.independent&module=eq.independent_catalog_v1&teacher=eq."+encodeURIComponent(teacherName)+"&select=lab_code,module_title,answers_text,created_at&order=created_at.desc&limit=2000";
-      const mr=await fetch(endpoint+markerQuery,{headers:authHeaders});
-      if(!mr.ok)throw Error("Nu se poate verifica starea examenelor: "+mr.status);
-      const metaRows=await mr.json(),metadata=new Map();
+      let metaRows=[];
+      try{const mr=await fetch(endpoint+markerQuery,{headers:authHeaders});if(mr.ok)metaRows=await mr.json();else console.warn("Metadatele catalogului nu au putut fi citite",mr.status)}catch(e){console.warn("Metadatele catalogului nu sunt disponibile",e)}
+      const metadata=new Map();
       for(const row of metaRows){
         if(metadata.has(row.lab_code))continue;
         let payload={};try{payload=JSON.parse(row.answers_text||"{}")}catch(e){}
         metadata.set(row.lab_code,{title:row.module_title,archived:payload.archived===true});
       }
-      const visible=exams.filter(exam=>!metadata.get(exam.lab_code)?.archived);
+      const visible=exams; // Arhivarea nu ascunde rezultatele; examenele rămân recuperabile.
       status.style.display="none";
       if(!visible.length){status.style.display="block";status.textContent="Nu aveți încă examene independente publicate. Creați un examen nou pentru a-l vedea aici.";return}
       root.replaceChildren();
       for(const exam of visible){
         const article=document.createElement("article");article.className="card";
-        const badge=document.createElement("span");badge.className="eyebrow";badge.textContent="Examen publicat";
+        const badge=document.createElement("span");badge.className="eyebrow";badge.textContent=metadata.get(exam.lab_code)?.archived?"Examen retras din catalog · recuperabil":"Examen publicat";
         const heading=document.createElement("h2");heading.textContent="📋 "+(metadata.get(exam.lab_code)?.title||exam.module_title||"Examen independent");
         const meta=document.createElement("p");meta.className="meta";meta.textContent="Publicat: "+new Date(exam.created_at).toLocaleString("ro-RO");
         const description=document.createElement("p");description.textContent="Rezultate, note și răspunsuri detaliate pentru fiecare student.";
         const link=document.createElement("a");link.className="btn";link.href="./nou/?exam="+encodeURIComponent(exam.lab_code);link.textContent="Rezultate și Detalii →";
         const actions=document.createElement("div");actions.className="card-actions";
         const rename=document.createElement("button");rename.type="button";rename.className="action-small";rename.textContent="✎ Redenumește";
-        const remove=document.createElement("button");remove.type="button";remove.className="action-small danger";remove.textContent="🗑 Șterge din catalog";
+        const remove=document.createElement("button");remove.type="button";remove.className="action-small danger";remove.textContent=metadata.get(exam.lab_code)?.archived?"↩ Restaurează":"🗑 Șterge din catalog";
         actions.append(link,rename,remove);
         const err=document.createElement("p");err.className="notice-error";err.setAttribute("role","alert");
         const examId=exam.lab_code;
@@ -109,15 +109,16 @@ a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;te
           if(!cleaned||cleaned.length>160){err.textContent="Introduceți un nume de 1–160 de caractere.";return}
           if(cleaned===existing)return;
           rename.disabled=true;remove.disabled=true;err.textContent="";
-          try{await saveCatalogChange(teacherName,examId,cleaned,false);
+          try{await saveCatalogChange(teacherName,examId,cleaned,metadata.get(examId)?.archived===true);
               await loadSavedExams(teacherName)
           }catch(e){err.textContent="Redenumirea nu a fost salvată: "+e.message;rename.disabled=false;remove.disabled=false}
         };
         remove.onclick=async()=>{
           const currentName=metadata.get(examId)?.title||exam.module_title||"Examen independent";
-          if(!confirm('Eliminați „'+currentName+'” din catalog?\n\nExamenul nu va mai apărea în listă. Rezultatele studenților și banca de întrebări sunt păstrate, nu șterse definitiv.'))return;
+          const wasArchived=metadata.get(examId)?.archived===true;
+          if(!wasArchived&&!confirm('Marcați „'+currentName+'” ca retras?\n\nÎl puteți recupera oricând din acest catalog. Rezultatele și întrebările nu sunt șterse.'))return;
           rename.disabled=true;remove.disabled=true;err.textContent="";
-          try{await saveCatalogChange(teacherName,examId,currentName,true);
+          try{await saveCatalogChange(teacherName,examId,currentName,!wasArchived);
               await loadSavedExams(teacherName)
           }catch(e){err.textContent="Eliminarea nu a fost salvată: "+e.message;rename.disabled=false;remove.disabled=false}
         };
