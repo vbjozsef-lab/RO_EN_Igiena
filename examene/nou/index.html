@@ -63,7 +63,7 @@ function answersCorrect(item,selected){
 }
 function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x}))};}
 function questionKey(q){
- return String(q?.q||"").normalize("NFKC").toLocaleLowerCase("hu-HU").replace(/[^\\p{L}\\p{N}]+/gu," ").trim().replace(/\\s+/g," ");
+ return String(q?.q||"").normalize("NFKC").toLocaleLowerCase("hu-HU").replace(/[^\p{L}\p{N}]+/gu," ").trim().replace(/\s+/g," ");
 }
 function uniqueQuestions(questions){
  const seen=new Set();
