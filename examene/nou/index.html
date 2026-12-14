@@ -193,7 +193,19 @@ async function openSavedExam(id){
   const result=$("#results");if(result)result.scrollIntoView({behavior:"smooth",block:"start"});
  }catch(e){$("#app").innerHTML='<div class="card bad"><h2>Eroare la deschiderea examenului</h2><p>'+esc(e.message)+'</p><a class="btn alt" href="../">← Catalog examene</a></div>'}
 }
-function showDetail(row){let meta={};try{meta=JSON.parse(row.answers_text||"{}")}catch(e){}const div=document.createElement("div");div.className="card";div.id="detail";div.innerHTML='<div class="row" style="justify-content:space-between"><h2>Lucrarea: '+esc(row.name)+' — '+row.score+'/'+row.total+'</h2><button id="closeDetail" class="btn alt">Închide</button></div>'+(meta.answers||[]).map((a,i)=>'<div class="question"><b>'+(i+1)+'. '+esc(a.q)+'</b>'+a.o.map((o,j)=>'<div style="padding:5px;color:'+(j===a.c?"#16804a":j===a.selected?"#b91c1c":"#334155")+'">'+String.fromCharCode(65+j)+'. '+esc(o)+(j===a.c?" ✓ corect":"")+(j===a.selected?" · ales":"")+'</div>').join("")+'<div class="muted">Sursa: '+esc(a.source)+'</div></div>').join("");$("#results").prepend(div);$("#closeDetail").onclick=()=>div.remove();div.scrollIntoView({behavior:"smooth"})}
+function showDetail(row){
+ let meta={};try{meta=JSON.parse(row.answers_text||"{}")}catch(e){}
+ $("#detail")?.remove();
+ const div=document.createElement("div");div.className="card";div.id="detail";
+ div.innerHTML='<div class="row" style="justify-content:space-between"><h2>Lucrarea: '+esc(row.name)+' — '+row.score+'/'+row.total+'</h2><button id="closeDetail" class="btn alt">Închide</button></div>'+
+ (meta.answers||[]).map((a,i)=>{
+  const correct=correctIndexes(a),selected=Array.isArray(a.selected)?a.selected:[Number(a.selected)];
+  return '<div class="question"><b>'+(i+1)+'. '+esc(a.q)+'</b><p class="muted">'+(correct.length>1?'Răspunsuri multiple':'Un singur răspuns')+' · '+(a.correct?'✓ Corect':'✗ Incorect')+'</p>'+
+   a.o.map((o,j)=>'<div style="padding:5px;color:'+(correct.includes(j)?"#16804a":selected.includes(j)?"#b91c1c":"#334155")+'">'+String.fromCharCode(65+j)+'. '+esc(o)+(correct.includes(j)?" ✓ corect":"")+(selected.includes(j)?" · ales":"")+'</div>').join("")+
+   '<div class="muted">Sursa: '+esc(a.source)+'</div></div>';
+ }).join("");
+ $("#results").prepend(div);$("#closeDetail").onclick=()=>div.remove();div.scrollIntoView({behavior:"smooth"});
+}
 async function studentEntry(token){$("#app").innerHTML='<div class="card">Verificăm sesiunea QR…</div>';try{const r=await sb("sessions?id=eq."+encodeURIComponent(token)+"&select=*");if(!r.ok)throw Error("Nu se poate verifica sesiunea.");const rows=await r.json(),s=rows[0];if(!s||!String(s.lab_code).startsWith("IND-"))throw Error("Cod QR invalid.");const expiry=Number(s.expires_at)||Date.parse(s.expires_at);if(Date.now()>expiry)throw Error("Sesiunea QR a expirat.");
  const b=await sb("results?lab_code=eq."+encodeURIComponent(s.lab_code)+"&module=eq.independent_bank_v1&select=answers_text&order=created_at.desc&limit=1");if(!b.ok)throw Error("Banca de întrebări nu poate fi încărcată.");const bank=await b.json();if(!bank.length)throw Error("Nu există o bancă publicată.");state.config=JSON.parse(bank[0].answers_text);const renamed=await catalogMeta(s.lab_code);if(renamed?.title)state.config.title=renamed.title;state.session=s;
  const field=state.config.identity==="name"?"Nume și prenume":"Număr matricol";
