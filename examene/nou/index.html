@@ -108,7 +108,29 @@ async function publish(){const c=validatePlan();if(!c)return;
  r=await sb("sessions",{method:"POST",body:JSON.stringify(session)});if(!r.ok)throw Error("Sesiunea QR: "+(await r.text()).slice(0,200));
  state.config=c;state.session={...session,token,url:location.href.split("?")[0]+"?token="+encodeURIComponent(token)};renderTeacher();note("Examen publicat. Acesta apare acum și în catalogul examenelor independente.",true)}catch(e){note("Nu a fost publicat complet: "+e.message)}finally{const b=$("#publish");if(b)b.disabled=false}}
 function renderSession(){const box=$("#sessionBox");if(!box)return;box.innerHTML='<div class="good"><b>Cod QR activ</b><div class="muted">Link pentru studenți:</div><a id="url" href="'+attr(state.session.url)+'">'+esc(state.session.url)+'</a><div id="qr" style="background:white;padding:10px;width:max-content;margin:12px 0"></div><button id="copyurl" class="btn alt">Copiază linkul</button></div>';new QRCode($("#qr"),{text:state.session.url,width:190,height:190});$("#copyurl").onclick=()=>navigator.clipboard.writeText(state.session.url)}
-async function loadResults(){const c=state.config;if(!c)return;const box=$("#results");box.textContent="Se încarcă…";try{const r=await sb("results?lab_code=eq."+encodeURIComponent(c.id)+"&module=eq.independent_result_v1&select=*&order=created_at.desc&limit=1000");if(!r.ok)throw Error(await r.text());const rows=await r.json();window.examRows=rows;box.innerHTML='<div style="overflow:auto"><table><thead><tr><th>Student</th><th>Cod</th><th>Scor</th><th>Notă</th><th>Data</th><th>Lucrarea</th></tr></thead><tbody>'+rows.map((x,i)=>{let meta={};try{meta=JSON.parse(x.answers_text||"{}")}catch(e){}return '<tr><td>'+esc(x.name)+'</td><td>'+esc(meta.matricol||"—")+'</td><td>'+x.score+'/'+x.total+'</td><td>'+Number(meta.grade||0).toFixed(2)+'</td><td>'+esc(new Date(x.created_at).toLocaleString("ro-RO"))+'</td><td><button class="btn alt" data-detail="'+i+'">Detalii</button></td></tr>'}).join("")+'</tbody></table></div>'+(rows.length?"":'<p>Nu există rezultate încă.</p>');$$("[data-detail]").forEach(b=>b.onclick=()=>showDetail(rows[Number(b.dataset.detail)]))}catch(e){box.innerHTML='<div class="bad">'+esc(e.message)+'</div>'}}
+
+function exportExamResultsCSV(){
+ const rows=window.examRows||[];
+ if(!rows.length){alert("Nu există rezultate pentru export.");return}
+ const clean=value=>{
+  let str=String(value??"");
+  if(/^[\\s]*[=+@-]/.test(str))str="'"+str;
+  return '"'+str.replace(/"/g,'""')+'"';
+ };
+ const header=["Examen","Nume student","Număr matricol","Răspunsuri corecte","Total întrebări","Procent (%)","Notă (din 10)","Timp (secunde)","Data și ora"];
+ const lines=[header.map(clean).join(";")];
+ for(const row of rows){
+  let meta={};try{meta=JSON.parse(row.answers_text||"{}")}catch(e){}
+  const note=Number.isFinite(Number(meta.grade))?Number(meta.grade).toFixed(2):"";
+  const values=[state.config?.title||row.module_title||"",row.name,meta.matricol||"",row.score,row.total,row.pct,note,row.time_used,new Date(row.created_at).toLocaleString("ro-RO")];
+  lines.push(values.map(clean).join(";"));
+ }
+ const blob=new Blob(["\\uFEFF"+lines.join("\\r\\n")],{type:"text/csv;charset=utf-8"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ a.download="rezultate_"+String(state.config?.title||"examen").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").slice(0,65)+"_"+new Date().toISOString().slice(0,10)+".csv";
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+async function loadResults(){const c=state.config;if(!c)return;const box=$("#results");box.textContent="Se încarcă…";try{const r=await sb("results?lab_code=eq."+encodeURIComponent(c.id)+"&module=eq.independent_result_v1&select=*&order=created_at.desc&limit=1000");if(!r.ok)throw Error(await r.text());const rows=await r.json();window.examRows=rows;box.innerHTML='<div class="row" style="justify-content:space-between;margin-bottom:12px"><strong>Rezultate · '+rows.length+' studenți</strong><button class="btn alt" id="exportResultsCSV" '+(!rows.length?'disabled':'')+'>⬇ Descarcă CSV</button></div><div style="overflow:auto"><table><thead><tr><th>Student</th><th>Cod</th><th>Scor</th><th>Notă</th><th>Data</th><th>Lucrarea</th></tr></thead><tbody>'+rows.map((x,i)=>{let meta={};try{meta=JSON.parse(x.answers_text||"{}")}catch(e){}return '<tr><td>'+esc(x.name)+'</td><td>'+esc(meta.matricol||"—")+'</td><td>'+x.score+'/'+x.total+'</td><td>'+Number(meta.grade||0).toFixed(2)+'</td><td>'+esc(new Date(x.created_at).toLocaleString("ro-RO"))+'</td><td><button class="btn alt" data-detail="'+i+'">Detalii</button></td></tr>'}).join("")+'</tbody></table></div>'+(rows.length?"":'<p>Nu există rezultate încă.</p>');$("#exportResultsCSV").onclick=exportExamResultsCSV;$("[data-detail]").forEach(b=>b.onclick=()=>showDetail(rows[Number(b.dataset.detail)]))}catch(e){box.innerHTML='<div class="bad">'+esc(e.message)+'</div>'}}
 async function loadPublished(){
  const box=$("#published");box.textContent="Se încarcă…";
  try{
