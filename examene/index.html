@@ -62,11 +62,11 @@ a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;te
     if(s && typeof s.teacher==="string" && s.teacher.length>0 && Date.now()-Number(s.at)<8*60*60*1000 && Date.now()>=Number(s.at)) teacher=s.teacher;
   } catch(e) {}
   document.getElementById(teacher?"main":"guard").style.display="block";
-  if(teacher)loadSavedExams(teacher);
   const endpoint="https://hgknirjorjvlofhngvcp.supabase.co/rest/v1/results";
   const apiKey="sb_publishable_PnUOkG2Tpw3wKa9hTZc3Yw_T0bnhFAO";
   const authHeaders={"apikey":apiKey,"Authorization":"Bearer "+apiKey};
   const escFilter=encodeURIComponent;
+  if(teacher)loadSavedExams(teacher);
   async function loadSavedExams(teacherName){
     const status=document.getElementById("savedStatus"),root=document.getElementById("savedExams");
     const query="?lab_id=eq.independent&module=eq.independent_bank_v1&teacher=eq."+encodeURIComponent(teacherName)+"&select=lab_code,module_title,created_at&order=created_at.desc&limit=500";
