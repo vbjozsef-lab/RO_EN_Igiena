@@ -274,22 +274,52 @@ async function studentEntry(token){$("#app").innerHTML='<div class="card">Verifi
 };
 }catch(e){$("#app").innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
+// One violation per distinct departure. Returning to fullscreen arms the next event.
 function examLeaveWarning(){
- if(!state.unsaved||state.saving)return;
+ if(!state.unsaved||state.saving||state.disqualified||state.leaveActive)return;
+ state.leaveActive=true;
  state.leaveCount=(state.leaveCount||0)+1;
+ if(state.leaveCount>=2){disqualifyStudent();return}
  if($("#examLeaveOverlay"))return;
  const overlay=document.createElement("div");overlay.id="examLeaveOverlay";
- overlay.style.cssText="position:fixed;inset:0;background:rgba(9,24,52,.86);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px";
- overlay.innerHTML='<section role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" style="max-width:530px;background:white;border-radius:20px;padding:26px;width:100%;box-shadow:0 20px 70px #0005"><h2 id="leaveTitle" style="color:#b91c1c">⚠️ Ați părăsit ecranul examenului</h2><p>În timpul examenului trebuie să rămâneți pe pagina de test, în modul ecran complet. Ieșirea din ecran complet sau schimbarea filei declanșează această avertizare.</p><div class="row"><button id="resumeExam" class="btn">Revin la examen în ecran complet</button></div><p class="muted small">Browserele pot permite ieșirea din ecran complet cu Esc sau prin schimbarea aplicației; pagina nu poate bloca aceste acțiuni.</p></section>';
+ overlay.style.cssText="position:fixed;inset:0;background:rgba(9,24,52,.9);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px";
+ overlay.innerHTML='<section role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" style="max-width:530px;background:white;border-radius:20px;padding:26px;width:100%;box-shadow:0 20px 70px #0005"><h2 id="leaveTitle" style="color:#b91c1c">⚠️ Primul avertisment (1/2)</h2><p>Ați ieșit din ecranul complet sau ați schimbat aplicația. <b>La a doua ieșire, examenul este anulat automat și nota este 0.</b></p><button id="resumeExam" class="btn">Revin la examen în ecran complet</button><div id="fullscreenError" class="muted small"></div></section>';
  document.body.appendChild(overlay);
- $("#resumeExam").onclick=()=>{if(document.fullscreenEnabled&&document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().then(()=>overlay.remove()).catch(()=>overlay.remove())}else overlay.remove()};
+ $("#resumeExam").onclick=async()=>{
+  try{
+   if(!document.fullscreenElement){
+    if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)throw Error("Browserul nu permite ecran complet.");
+    await document.documentElement.requestFullscreen();
+   }
+   overlay.remove();
+   state.leaveActive=false;state.leftExamTab=false;
+  }catch(e){const error=$("#fullscreenError");if(error)error.textContent="Nu s-a putut reveni în ecran complet: "+e.message}
+ };
+}
+async function disqualifyStudent(){
+ if(state.disqualified||!state.unsaved)return;
+ state.disqualified=true;state.saving=true;clearInterval(state.clock);
+ disableExamGuard();
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+ $("#app").innerHTML='<div class="card bad" style="max-width:650px;margin:36px auto"><h1>Examen anulat – 2/2 avertismente</h1><p>Ați părăsit ecranul complet de două ori. Examenul a fost întrerupt automat. <b>Nota: 0.</b></p><p id="dqStatus">Se înregistrează eliminarea pe server…</p></div>';
+ const c=state.config;
+ const row={session_id:state.session.id,name:state.student.name,grp:"",lab_id:"independent",lab_code:c.id,module:"independent_result_v1",module_title:c.title,score:0,total:state.items.length,pct:0,time_used:Math.round((Date.now()-state.started)/1000),teacher:state.session.teacher||"",semester:String(new Date().getFullYear()),specialization:"",study_year:"",answers_text:JSON.stringify({type:"independent_exam_v1",matricol:state.student.matricol,grade:0,disqualified:true,violations:2,reason:"Două ieșiri din ecranul complet / schimbări de aplicație",answers:[]})};
+ for(let attempt=0;attempt<5;attempt++){
+  try{const r=await sb("results",{method:"POST",body:JSON.stringify(row)});if(r.ok){$("#dqStatus").textContent="Eliminarea și nota 0 au fost înregistrate. Nu puteți relua acest examen.";return}}
+  catch(e){}
+  await sleep(500*(attempt+1));
+ }
+ $("#dqStatus").textContent="Nu s-a putut confirma înregistrarea pe server. Anunțați profesorul. Examenul rămâne blocat pe acest dispozitiv.";
 }
 function preventExamClose(event){if(state.unsaved){event.preventDefault();event.returnValue=""}}
 function examVisibilityChanged(){
- if(document.hidden&&state.unsaved)state.leftExamTab=true;
+ if(document.hidden&&state.unsaved){state.leftExamTab=true;examLeaveWarning()}
  else if(!document.hidden&&state.leftExamTab){state.leftExamTab=false;examLeaveWarning()}
 }
-function examFullscreenChanged(){if(state.unsaved&&!document.fullscreenElement&&!document.hidden)examLeaveWarning()}
+function examFullscreenChanged(){
+ if(!state.unsaved||state.disqualified)return;
+ if(!document.fullscreenElement)examLeaveWarning();
+}
 function enableExamGuard(){
  window.addEventListener("beforeunload",preventExamClose);
  document.addEventListener("fullscreenchange",examFullscreenChanged);
@@ -303,7 +333,7 @@ function disableExamGuard(){
  $("#examLeaveOverlay")?.remove();
 }
 
-function startStudent(){try{const c=state.config;let picked;if(c.mode==="common"){picked=c.commonIds.map(id=>c.questions.find(x=>x.id===id));if(picked.some(x=>!x))throw Error("Banca publicată este incompletă.");if(uniqueQuestions(picked).length!==picked.length)throw Error("Acest examen publicat conține întrebări repetate. Profesorul trebuie să publice varianta corectată, cu întrebări distincte.");}else picked=selectQuestions(c);state.items=questionOrder(picked);state.answers={};state.started=Date.now();state.unsaved=true;state.leftExamTab=false;enableExamGuard();clearInterval(state.clock);state.clock=setInterval(()=>{const remaining=Math.max(0,Math.ceil(c.duration*60-(Date.now()-state.started)/1000));const el=$("#timer");if(el)el.textContent=Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");if(!remaining){clearInterval(state.clock);finish()}},1000);showExam(0)}catch(e){note(e.message)}}
+function startStudent(){try{const c=state.config;let picked;if(c.mode==="common"){picked=c.commonIds.map(id=>c.questions.find(x=>x.id===id));if(picked.some(x=>!x))throw Error("Banca publicată este incompletă.");if(uniqueQuestions(picked).length!==picked.length)throw Error("Acest examen publicat conține întrebări repetate. Profesorul trebuie să publice varianta corectată, cu întrebări distincte.");}else picked=selectQuestions(c);state.items=questionOrder(picked);state.answers={};state.started=Date.now();state.unsaved=true;state.leftExamTab=false;state.leaveCount=0;state.leaveActive=false;state.disqualified=false;enableExamGuard();clearInterval(state.clock);state.clock=setInterval(()=>{const remaining=Math.max(0,Math.ceil(c.duration*60-(Date.now()-state.started)/1000));const el=$("#timer");if(el)el.textContent=Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");if(!remaining){clearInterval(state.clock);finish()}},1000);showExam(0)}catch(e){note(e.message)}}
 function showExam(i){
  const c=state.config,elapsed=(Date.now()-state.started)/60000;if(elapsed>=c.duration){finish();return}
  const item=state.items[i],multi=isMulti(item),chosen=state.answers[i],selected=Array.isArray(chosen)?chosen:chosen===undefined?[]:[chosen];
