@@ -115,14 +115,27 @@ async function loadPublished(){
   const path="results?lab_id=eq.independent&module=eq.independent_bank_v1&teacher=eq."+encodeURIComponent(state.teacher)+"&select=lab_code,module_title,answers_text,created_at&order=created_at.desc&limit=100";
   const r=await sb(path);if(!r.ok)throw Error((await r.text()).slice(0,250));const rows=await r.json();
   const unique=[],ids=new Set();for(const row of rows){if(ids.has(row.lab_code))continue;ids.add(row.lab_code);unique.push(row)}
+  const m=await sb("results?lab_id=eq.independent&module=eq.independent_catalog_v1&teacher=eq."+encodeURIComponent(state.teacher)+"&select=lab_code,module_title,answers_text&order=created_at.desc&limit=1000");
+  if(m.ok){const marks=await m.json(),seen=new Set(),meta=new Map();for(const mark of marks){if(seen.has(mark.lab_code))continue;seen.add(mark.lab_code);let data={};try{data=JSON.parse(mark.answers_text||"{}")}catch(e){}meta.set(mark.lab_code,{title:mark.module_title,archived:data.archived===true})}
+   for(let i=unique.length-1;i>=0;i--){const mark=meta.get(unique[i].lab_code);if(mark?.archived)unique.splice(i,1);else if(mark?.title)unique[i].module_title=mark.title}
+  }
   window.independentPublished=unique;
   box.innerHTML=unique.length?unique.map((row,i)=>'<div class="question"><b>'+esc(row.module_title)+'</b><div class="muted">'+esc(new Date(row.created_at).toLocaleString("ro-RO"))+'</div><button class="btn alt" data-restore="'+i+'">Deschide banca și rezultatele</button></div>').join(""):'<p>Nu există examene publicate de acest profesor.</p>';
   $("[data-restore]").forEach(b=>b.onclick=()=>{
-   const row=window.independentPublished[Number(b.dataset.restore)];try{const cfg=JSON.parse(row.answers_text);state.config=cfg;state.questions=cfg.questions||[];state.session=null;renderTeacher();loadResults();window.scrollTo(0,0)}catch(e){alert("Datele examenului nu au putut fi citite: "+e.message)}
+   const row=window.independentPublished[Number(b.dataset.restore)];try{const cfg=JSON.parse(row.answers_text);cfg.title=row.module_title||cfg.title;state.config=cfg;state.questions=cfg.questions||[];state.session=null;renderTeacher();loadResults();window.scrollTo(0,0)}catch(e){alert("Datele examenului nu au putut fi citite: "+e.message)}
   })
  }catch(e){box.innerHTML='<div class="bad">'+esc(e.message)+'</div>'}
 }
 
+
+async function catalogMeta(id,teacher){
+ const filter="results?lab_id=eq.independent&module=eq.independent_catalog_v1&lab_code=eq."+encodeURIComponent(id)+(teacher?"&teacher=eq."+encodeURIComponent(teacher):"")+"&select=module_title,answers_text&order=created_at.desc&limit=1";
+ const response=await sb(filter);
+ if(!response.ok)return null;
+ const rows=await response.json();if(!rows.length)return null;
+ let info={};try{info=JSON.parse(rows[0].answers_text||"{}")}catch(e){}
+ return {title:rows[0].module_title,archived:info.archived===true};
+}
 async function openSavedExam(id){
  if(!state.teacher){$("#app").innerHTML='<div class="card bad">Autentificați-vă ca profesor în portal.</div>';return}
  $("#app").innerHTML='<div class="card"><h2>Se deschide examenul salvat…</h2></div>';
@@ -132,6 +145,8 @@ async function openSavedExam(id){
   if(!r.ok)throw Error("Nu se poate încărca examenul: "+(await r.text()).slice(0,160));
   const rows=await r.json();if(!rows.length)throw Error("Examenul nu a fost găsit pentru acest profesor.");
   const cfg=JSON.parse(rows[0].answers_text);
+  const meta=await catalogMeta(id,state.teacher);if(meta?.archived)throw Error("Acest examen a fost eliminat din catalog.");
+  if(meta?.title)cfg.title=meta.title;
   state.config=cfg;state.questions=cfg.questions||[];state.session=null;
   renderTeacher();loadResults();
   const result=$("#results");if(result)result.scrollIntoView({behavior:"smooth",block:"start"});
@@ -139,7 +154,7 @@ async function openSavedExam(id){
 }
 function showDetail(row){let meta={};try{meta=JSON.parse(row.answers_text||"{}")}catch(e){}const div=document.createElement("div");div.className="card";div.id="detail";div.innerHTML='<div class="row" style="justify-content:space-between"><h2>Lucrarea: '+esc(row.name)+' — '+row.score+'/'+row.total+'</h2><button id="closeDetail" class="btn alt">Închide</button></div>'+(meta.answers||[]).map((a,i)=>'<div class="question"><b>'+(i+1)+'. '+esc(a.q)+'</b>'+a.o.map((o,j)=>'<div style="padding:5px;color:'+(j===a.c?"#16804a":j===a.selected?"#b91c1c":"#334155")+'">'+String.fromCharCode(65+j)+'. '+esc(o)+(j===a.c?" ✓ corect":"")+(j===a.selected?" · ales":"")+'</div>').join("")+'<div class="muted">Sursa: '+esc(a.source)+'</div></div>').join("");$("#results").prepend(div);$("#closeDetail").onclick=()=>div.remove();div.scrollIntoView({behavior:"smooth"})}
 async function studentEntry(token){$("#app").innerHTML='<div class="card">Verificăm sesiunea QR…</div>';try{const r=await sb("sessions?id=eq."+encodeURIComponent(token)+"&select=*");if(!r.ok)throw Error("Nu se poate verifica sesiunea.");const rows=await r.json(),s=rows[0];if(!s||!String(s.lab_code).startsWith("IND-"))throw Error("Cod QR invalid.");const expiry=Number(s.expires_at)||Date.parse(s.expires_at);if(Date.now()>expiry)throw Error("Sesiunea QR a expirat.");
- const b=await sb("results?lab_code=eq."+encodeURIComponent(s.lab_code)+"&module=eq.independent_bank_v1&select=answers_text&order=created_at.desc&limit=1");if(!b.ok)throw Error("Banca de întrebări nu poate fi încărcată.");const bank=await b.json();if(!bank.length)throw Error("Nu există o bancă publicată.");state.config=JSON.parse(bank[0].answers_text);state.session=s;
+ const b=await sb("results?lab_code=eq."+encodeURIComponent(s.lab_code)+"&module=eq.independent_bank_v1&select=answers_text&order=created_at.desc&limit=1");if(!b.ok)throw Error("Banca de întrebări nu poate fi încărcată.");const bank=await b.json();if(!bank.length)throw Error("Nu există o bancă publicată.");state.config=JSON.parse(bank[0].answers_text);const renamed=await catalogMeta(s.lab_code);if(renamed?.title)state.config.title=renamed.title;state.session=s;
  const field=state.config.identity==="name"?"Nume și prenume":"Număr matricol";
  $("#app").innerHTML='<div class="card" style="max-width:560px;margin:20px auto"><h1>'+esc(state.config.title)+'</h1><p>'+state.config.count+' întrebări · '+state.config.duration+' minute</p><label>'+field+'</label><input id="studentId" autocomplete="name" placeholder="'+field+'"><button id="begin" class="btn" style="margin-top:15px">Începe examenul</button><div id="feedback"></div></div>';
  $("#begin").onclick=()=>{const id=$("#studentId").value.trim();if(id.length<3){note("Introduceți "+field.toLowerCase()+".");return}state.student={name:state.config.identity==="name"?id:id,matricol:state.config.identity==="matricol"?id:""};startStudent();if(state.unsaved&&document.fullscreenEnabled&&document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().catch(()=>examLeaveWarning())}else if(state.unsaved){examLeaveWarning()}}}catch(e){$("#app").innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
