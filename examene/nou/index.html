@@ -28,6 +28,7 @@ textarea{min-height:90px;resize:vertical}.btn{display:inline-flex;align-items:ce
 <body><header><strong>🧬 Igienă Campus · Examene independente</strong><a href="../" style="color:#d9e3ff">← Catalog examene</a></header><main id="app" class="wrap"><div class="card">Se încarcă…</div></main>
 <script>
 "use strict";
+// Query lists use $ (querySelectorAll); single elements use $.
 const SB="https://hgknirjorjvlofhngvcp.supabase.co",KEY="sb_publishable_PnUOkG2Tpw3wKa9hTZc3Yw_T0bnhFAO";
 const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
 const state={questions:[],config:null,session:null,student:null,items:[],answers:{},started:0,teacher:""};
