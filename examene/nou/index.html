@@ -41,8 +41,26 @@ const note=(s,good=false)=>{const e=$("#feedback");if(e)e.innerHTML='<div class=
 function sb(path,options={}){return fetch(SB+"/rest/v1/"+path,{...options,headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+KEY,"Prefer":options.prefer||"return=minimal",...(options.headers||{})}})}
 function teacherAccess(){try{const x=JSON.parse(sessionStorage.getItem("igiena_teacher_portal_v1")||"null");return x&&x.teacher&&Date.now()-Number(x.at)<8*3600000&&Date.now()>=Number(x.at)?x.teacher:""}catch(e){return""}}
 const defaultCfg=()=>({id:"IND-"+uid(),title:"Examen independent",mode:"common",identity:"name",count:20,minPer:1,maxPer:3,duration:60,questions:[]});
-function normalizeQuestion(q){const o=Array.isArray(q.o)?q.o:Array.isArray(q.options)?q.options:[];const correct=q.c??q.correct??0;return {id:String(q.id||uid()),q:String(q.q||q.question||"").trim(),o:o.map(x=>String(x).trim()),c:Number(Array.isArray(correct)?correct[0]:correct),ppt:String(q.ppt||q.presentation||"PPT 1"),difficulty:String(q.difficulty||"ușor"),source:String(q.source||q.slide||"")};}
-function validQuestion(q){return q.q.length>=12&&q.o.length===4&&q.o.every(x=>x.length>0)&&Number.isInteger(q.c)&&q.c>=0&&q.c<4&&new Set(q.o.map(x=>x.toLowerCase())).size===4}
+function correctIndexes(q){return Array.isArray(q.c)?q.c.map(Number):[Number(q.c)]}
+function isMulti(q){return q.type==="multi"||correctIndexes(q).length>1}
+function normalizeQuestion(q){
+ const o=Array.isArray(q.o)?q.o:Array.isArray(q.options)?q.options:[];
+ const correct=q.c??q.correct??[];
+ const cs=(Array.isArray(correct)?correct:[correct]).map(Number);
+ const multi=q.type==="multi"||cs.length>1;
+ return {id:String(q.id||uid()),q:String(q.q||q.question||"").trim(),o:o.map(x=>String(x).trim()),c:multi?cs:cs[0],type:multi?"multi":"single",ppt:String(q.ppt||q.presentation||"PPT 1"),difficulty:String(q.difficulty||"ușor"),source:String(q.source||q.slide||"")};
+}
+function validQuestion(q){
+ if(!q||!q.q||q.q.length<6||!Array.isArray(q.o)||q.o.length<2||q.o.length>10||q.o.some(x=>!String(x).trim()))return false;
+ if(new Set(q.o.map(x=>x.trim().toLowerCase())).size!==q.o.length)return false;
+ const cs=correctIndexes(q);
+ return cs.length>=1&&cs.length<=q.o.length&&new Set(cs).size===cs.length&&cs.every(i=>Number.isInteger(i)&&i>=0&&i<q.o.length)&&(!isMulti(q)||cs.length>=2);
+}
+function answersCorrect(item,selected){
+ const expected=correctIndexes(item).sort((a,b)=>a-b);
+ const chosen=(Array.isArray(selected)?selected:selected===undefined?[]:[selected]).map(Number).sort((a,b)=>a-b);
+ return expected.length===chosen.length&&expected.every((v,i)=>v===chosen[i]);
+}
 function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x}))};}
 function getPpts(cfg){return [...new Set(cfg.questions.map(q=>q.ppt))]}
 function selectQuestions(cfg){const bank=cfg.questions.filter(validQuestion),ppts=getPpts(cfg),n=cfg.count,min=cfg.minPer,max=cfg.maxPer;
@@ -55,7 +73,7 @@ function selectQuestions(cfg){const bank=cfg.questions.filter(validQuestion),ppt
  while(total<n){const possible=groups.filter(g=>g.chosen.length<max&&g.arr.length>0);if(!possible.length)throw Error("Banca nu conține suficiente întrebări pentru distribuția cerută.");const m=Math.min(...possible.map(g=>g.chosen.length));const g=rnd(possible.filter(x=>x.chosen.length===m))[0];g.chosen.push(g.arr.shift());total++}
  return rnd(groups.flatMap(g=>g.chosen));
 }
-function questionOrder(questions){return rnd(questions.map(q=>{const idx=rnd([0,1,2,3]);return {...q,o:idx.map(i=>q.o[i]),c:idx.indexOf(q.c)}}))}
+function questionOrder(questions){return rnd(questions.map(q=>{const idx=rnd(q.o.map((_,i)=>i)),correct=correctIndexes(q);return {...q,o:idx.map(i=>q.o[i]),c:isMulti(q)?correct.map(old=>idx.indexOf(old)):idx.indexOf(correct[0])}}))}
 function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const count=state.questions.filter(validQuestion).length;
  $("#app").innerHTML=
  '<div class="row" style="justify-content:space-between"><div><div class="tag">Profesor · '+esc(state.teacher)+'</div><h1>'+((c.id&&c.createdAt)?'Examen salvat: '+esc(c.title):'Examen nou')+'</h1><p>Importați banca de întrebări, alegeți distribuția și configurați autentificarea studenților.</p></div><a class="btn alt" href="../">← Catalog</a></div>'+
@@ -69,7 +87,7 @@ function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const
  '<div class="grid"><div><label>Min. întrebări / PPT</label><input id="minPer" type="number" min="0" max="200" value="'+c.minPer+'"></div><div><label>Max. întrebări / PPT</label><input id="maxPer" type="number" min="1" max="200" value="'+c.maxPer+'"></div></div>'+
  '<p class="muted">Exemplu: 20 de întrebări, min. 1 și max. 3 din fiecare PPT; banca poate conține 100 de întrebări.</p>'+
  '<div class="row"><button id="validate" class="btn alt">Verifică distribuția</button><button class="btn" id="publish">Publică și generează QR</button></div><div id="feedback"></div><div id="sessionBox"></div></section></div>'+
- '<section class="card"><div class="row" style="justify-content:space-between"><h2>3. Bancă de întrebări · '+count+' validate / '+state.questions.length+' total</h2><button class="btn alt" id="reloadResults">Actualizează rezultatele</button></div><div class="questions">'+(state.questions.length?state.questions.map((q,i)=>'<div class="question"><b>'+esc(q.ppt)+' · '+esc(q.difficulty)+' '+(validQuestion(q)?"✅":"⚠️")+'</b>'+esc(q.q)+'<div class="muted">'+q.o.map((o,j)=>String.fromCharCode(65+j)+": "+o+(j===q.c?" ✓":"")).map(esc).join(" · ")+'</div><div class="muted">Sursa: '+esc(q.source||"neprecizată")+'</div><button class="btn alt" style="margin-top:8px;padding:6px" data-edit="'+i+'">Editează</button> <button class="btn danger" style="padding:6px" data-delete="'+i+'">Șterge</button></div>').join(""):'<p>Nu există întrebări. Importați o bancă JSON sau creați întrebări manual.</p>')+'</div></section>'+
+ '<section class="card"><div class="row" style="justify-content:space-between"><h2>3. Bancă de întrebări · '+count+' validate / '+state.questions.length+' total</h2><button class="btn alt" id="reloadResults">Actualizează rezultatele</button></div><div class="questions">'+(state.questions.length?state.questions.map((q,i)=>'<div class="question"><b>'+esc(q.ppt)+' · '+esc(q.difficulty)+' '+(validQuestion(q)?"✅":"⚠️")+'</b>'+esc(q.q)+'<div class="muted">'+q.o.map((o,j)=>String.fromCharCode(65+j)+": "+o+(correctIndexes(q).includes(j)?" ✓":"")).map(esc).join(" · ")+'</div><div class="muted">Sursa: '+esc(q.source||"neprecizată")+'</div><button class="btn alt" style="margin-top:8px;padding:6px" data-edit="'+i+'">Editează</button> <button class="btn danger" style="padding:6px" data-delete="'+i+'">Șterge</button></div>').join(""):'<p>Nu există întrebări. Importați o bancă JSON sau creați întrebări manual.</p>')+'</div></section>'+
  '<section class="card"><h2>4. Rezultate și lucrări detaliate</h2><div id="results"><p class="muted">Apăsați «Actualizează rezultatele».</p></div></section><section class="card"><div class="row" style="justify-content:space-between"><h2>5. Examene publicate anterior</h2><button class="btn alt" id="listPublished">Încarcă lista examenelor</button></div><div id="published"><p class="muted">Puteți redeschide banca unui examen deja salvat pe server.</p></div></section>';
  bindTeacher();if(state.session)renderSession();
 }
@@ -89,7 +107,7 @@ async function importJson(e){
   if(!Array.isArray(items))throw Error("Fișierul JSON trebuie să conțină o listă questions.");
   if(!items.length)throw Error("Fișierul JSON nu conține întrebări.");
   const parsed=items.map(normalizeQuestion),invalid=parsed.filter(q=>!validQuestion(q));
-  if(invalid.length)throw Error("Import oprit: "+invalid.length+" întrebări nu au 4 răspunsuri distincte, un singur răspuns corect sau un enunț valid.");
+  if(invalid.length)throw Error("Import oprit: "+invalid.length+" întrebări fără variante distincte sau fără toate răspunsurile corecte marcate.");
   if(state.questions.length&&!confirm("Înlocuiți cele "+state.questions.length+" întrebări din editor cu cele "+parsed.length+" întrebări din fișier? Băncile nu vor fi combinate."))return;
   state.questions=parsed;
   state.config={...(state.config||defaultCfg()),questions:parsed};
