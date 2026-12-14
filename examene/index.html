@@ -84,20 +84,20 @@ a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;te
         let payload={};try{payload=JSON.parse(row.answers_text||"{}")}catch(e){}
         metadata.set(row.lab_code,{title:row.module_title,archived:payload.archived===true});
       }
-      const visible=exams; // Arhivarea nu ascunde rezultatele; examenele rămân recuperabile.
+      const visible=exams; // Existing archived exams are kept visible only until permanently deleted.
       status.style.display="none";
       if(!visible.length){status.style.display="block";status.textContent="Nu aveți încă examene independente publicate. Creați un examen nou pentru a-l vedea aici.";return}
       root.replaceChildren();
       for(const exam of visible){
         const article=document.createElement("article");article.className="card";
-        const badge=document.createElement("span");badge.className="eyebrow";badge.textContent=metadata.get(exam.lab_code)?.archived?"Examen retras din catalog · recuperabil":"Examen publicat";
+        const badge=document.createElement("span");badge.className="eyebrow";badge.textContent=metadata.get(exam.lab_code)?.archived?"Examen retras · încă există pe server":"Examen publicat";
         const heading=document.createElement("h2");heading.textContent="📋 "+(metadata.get(exam.lab_code)?.title||exam.module_title||"Examen independent");
         const meta=document.createElement("p");meta.className="meta";meta.textContent="Publicat: "+new Date(exam.created_at).toLocaleString("ro-RO");
         const description=document.createElement("p");description.textContent="Rezultate, note și răspunsuri detaliate pentru fiecare student.";
         const link=document.createElement("a");link.className="btn";link.href="./nou/?exam="+encodeURIComponent(exam.lab_code);link.textContent="Rezultate și Detalii →";
         const actions=document.createElement("div");actions.className="card-actions";
         const rename=document.createElement("button");rename.type="button";rename.className="action-small";rename.textContent="✎ Redenumește";
-        const remove=document.createElement("button");remove.type="button";remove.className="action-small danger";remove.textContent=metadata.get(exam.lab_code)?.archived?"↩ Restaurează":"🗑 Șterge din catalog";
+        const remove=document.createElement("button");remove.type="button";remove.className="action-small danger";remove.textContent="🗑 Șterge definitiv";
         actions.append(link,rename,remove);
         const err=document.createElement("p");err.className="notice-error";err.setAttribute("role","alert");
         const examId=exam.lab_code;
@@ -115,16 +115,45 @@ a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;te
         };
         remove.onclick=async()=>{
           const currentName=metadata.get(examId)?.title||exam.module_title||"Examen independent";
-          const wasArchived=metadata.get(examId)?.archived===true;
-          if(!wasArchived&&!confirm('Marcați „'+currentName+'” ca retras?\n\nÎl puteți recupera oricând din acest catalog. Rezultatele și întrebările nu sunt șterse.'))return;
-          rename.disabled=true;remove.disabled=true;err.textContent="";
-          try{await saveCatalogChange(teacherName,examId,currentName,!wasArchived);
-              await loadSavedExams(teacherName)
-          }catch(e){err.textContent="Eliminarea nu a fost salvată: "+e.message;rename.disabled=false;remove.disabled=false}
+          if(!confirm('ȘTERGERE DEFINITIVĂ: „'+currentName+'”\\n\\nVor fi șterse banca de întrebări, TOATE rezultatele și notele studenților, metadatele și sesiunile QR aferente acestui examen. Acțiunea NU poate fi anulată.\\n\\nContinuați?'))return;
+          rename.disabled=true;remove.disabled=true;err.textContent="Ștergere definitivă în curs…";
+          try{
+            const counts=await permanentlyDeleteExam(teacherName,examId);
+            err.textContent="Șters definitiv: "+counts.results+" înregistrări și "+counts.sessions+" sesiuni QR.";
+            article.remove();
+            if(!root.children.length){status.style.display="block";status.textContent="Nu mai există examene independente publicate."}
+          }catch(e){err.textContent="Ștergerea definitivă NU a fost confirmată: "+e.message;rename.disabled=false;remove.disabled=false}
         };
         article.append(badge,heading,meta,description,actions,err);root.appendChild(article);
       }
     }catch(error){status.style.display="block";status.textContent="Nu s-a putut încărca lista examenelor: "+error.message}
+  }
+
+  // Scoped deletion: only independent-exam rows owned by this teacher and this exam ID.
+  // DELETE is verified with subsequent reads, since PostgREST may return 204 even when RLS removes zero rows.
+  async function permanentlyDeleteExam(teacherName,examId){
+    if(!/^IND-[A-Za-z0-9-]+$/.test(examId))throw Error("Codul examenului nu este valid.");
+    const resultsFilter="?lab_id=eq.independent&lab_code=eq."+encodeURIComponent(examId)+"&teacher=eq."+encodeURIComponent(teacherName)+"&module=in.(independent_bank_v1,independent_result_v1,independent_catalog_v1,independent_qr_revoked_v1)";
+    const sessionsUrl="https://hgknirjorjvlofhngvcp.supabase.co/rest/v1/sessions";
+    const sessionsFilter="?lab_code=eq."+encodeURIComponent(examId)+"&teacher=eq."+encodeURIComponent(teacherName);
+    const get=async(url)=>{
+      const r=await fetch(url,{headers:authHeaders,cache:"no-store"});
+      if(!r.ok)throw Error("Citire server "+r.status+": "+(await r.text()).slice(0,180));
+      return r.json();
+    };
+    const deleteAndVerify=async(url,params,label)=>{
+      const before=await get(url+params+"&select=id");
+      if(!before.length)return 0;
+      const response=await fetch(url+params,{method:"DELETE",headers:{...authHeaders,"Prefer":"return=minimal"}});
+      if(!response.ok)throw Error("Ștergere "+label+" "+response.status+": "+(await response.text()).slice(0,220));
+      const after=await get(url+params+"&select=id");
+      if(after.length)throw Error(label+": "+after.length+" înregistrări există încă pe server (posibil lipsă permisiune DELETE / RLS).");
+      return before.length;
+    };
+    // These are independent resources: remove results/config/metadata, then QR sessions.
+    const results=await deleteAndVerify(endpoint,resultsFilter,"rezultate și bancă");
+    const sessions=await deleteAndVerify(sessionsUrl,sessionsFilter,"sesiuni QR");
+    return {results,sessions};
   }
   async function saveCatalogChange(teacherName,examId,title,archived){
     const row={session_id:null,name:"__CATALOG__",grp:"",lab_id:"independent",lab_code:examId,module:"independent_catalog_v1",module_title:title,score:0,total:0,pct:0,time_used:0,teacher:teacherName,semester:String(new Date().getFullYear()),specialization:"",study_year:"",answers_text:JSON.stringify({archived,title,updatedAt:Date.now()})};
