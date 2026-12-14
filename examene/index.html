@@ -17,7 +17,7 @@ h1{font-size:clamp(26px,4vw,40px);margin:8px 0 8px;letter-spacing:-.035em}p{colo
 .eyebrow{font-weight:800;color:#6366f1;font-size:12px;text-transform:uppercase;letter-spacing:.09em}
 h2{margin:12px 0 4px;font-size:21px} .meta{font-size:13px;color:#64748b;margin:0 0 24px}
 a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;text-align:center;border-radius:11px;text-decoration:none;padding:12px 18px;font-weight:800;font-size:14px;margin-top:auto;cursor:pointer}
-a.secondary{background:#eef2ff;color:#3730a3;text-decoration:none;border-radius:10px;padding:10px 14px;font-weight:750}
+.card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}.card-actions .btn{margin-top:0;flex:1}.action-small{border:1px solid #d5daeb;border-radius:10px;padding:10px 12px;background:#fff;color:#34405b;font-weight:750;cursor:pointer}.action-small.danger{color:#b91c1c;border-color:#fecaca}.action-small:disabled{opacity:.5;cursor:wait}.notice-error{color:#b91c1c;font-size:13px;margin:10px 0 0}a.secondary{background:#eef2ff;color:#3730a3;text-decoration:none;border-radius:10px;padding:10px 14px;font-weight:750}
 .note{margin-top:20px;border-radius:14px;padding:15px 18px;background:#eff6ff;border:1px solid #c7d2fe;color:#334155;font-size:13px;line-height:1.65}
 #guard{display:none} .muted{opacity:.7}
 </style>
@@ -63,29 +63,73 @@ a.secondary{background:#eef2ff;color:#3730a3;text-decoration:none;border-radius:
   } catch(e) {}
   document.getElementById(teacher?"main":"guard").style.display="block";
   if(teacher)loadSavedExams(teacher);
+  const endpoint="https://hgknirjorjvlofhngvcp.supabase.co/rest/v1/results";
+  const apiKey="sb_publishable_PnUOkG2Tpw3wKa9hTZc3Yw_T0bnhFAO";
+  const authHeaders={"apikey":apiKey,"Authorization":"Bearer "+apiKey};
+  const escFilter=encodeURIComponent;
   async function loadSavedExams(teacherName){
     const status=document.getElementById("savedStatus"),root=document.getElementById("savedExams");
-    const endpoint="https://hgknirjorjvlofhngvcp.supabase.co/rest/v1/results";
-    const key="sb_publishable_PnUOkG2Tpw3wKa9hTZc3Yw_T0bnhFAO";
     const query="?lab_id=eq.independent&module=eq.independent_bank_v1&teacher=eq."+encodeURIComponent(teacherName)+"&select=lab_code,module_title,created_at&order=created_at.desc&limit=500";
     try{
-      const response=await fetch(endpoint+query,{headers:{"apikey":key,"Authorization":"Bearer "+key}});
+      const response=await fetch(endpoint+query,{headers:authHeaders});
       if(!response.ok)throw Error("Eroare "+response.status+": "+(await response.text()).slice(0,180));
       const rows=await response.json(),seen=new Set(),exams=[];
       for(const row of rows){if(!row.lab_code||seen.has(row.lab_code))continue;seen.add(row.lab_code);exams.push(row)}
+      const markerQuery="?lab_id=eq.independent&module=eq.independent_catalog_v1&teacher=eq."+encodeURIComponent(teacherName)+"&select=lab_code,module_title,answers_text,created_at&order=created_at.desc&limit=2000";
+      const mr=await fetch(endpoint+markerQuery,{headers:authHeaders});
+      if(!mr.ok)throw Error("Nu se poate verifica starea examenelor: "+mr.status);
+      const metaRows=await mr.json(),metadata=new Map();
+      for(const row of metaRows){
+        if(metadata.has(row.lab_code))continue;
+        let payload={};try{payload=JSON.parse(row.answers_text||"{}")}catch(e){}
+        metadata.set(row.lab_code,{title:row.module_title,archived:payload.archived===true});
+      }
+      const visible=exams.filter(exam=>!metadata.get(exam.lab_code)?.archived);
       status.style.display="none";
-      if(!exams.length){status.style.display="block";status.textContent="Nu aveți încă examene independente publicate. Creați un examen nou pentru a-l vedea aici.";return}
+      if(!visible.length){status.style.display="block";status.textContent="Nu aveți încă examene independente publicate. Creați un examen nou pentru a-l vedea aici.";return}
       root.replaceChildren();
-      for(const exam of exams){
+      for(const exam of visible){
         const article=document.createElement("article");article.className="card";
         const badge=document.createElement("span");badge.className="eyebrow";badge.textContent="Examen publicat";
-        const heading=document.createElement("h2");heading.textContent="📋 "+(exam.module_title||"Examen independent");
+        const heading=document.createElement("h2");heading.textContent="📋 "+(metadata.get(exam.lab_code)?.title||exam.module_title||"Examen independent");
         const meta=document.createElement("p");meta.className="meta";meta.textContent="Publicat: "+new Date(exam.created_at).toLocaleString("ro-RO");
         const description=document.createElement("p");description.textContent="Rezultate, note și răspunsuri detaliate pentru fiecare student.";
         const link=document.createElement("a");link.className="btn";link.href="./nou/?exam="+encodeURIComponent(exam.lab_code);link.textContent="Rezultate și Detalii →";
-        article.append(badge,heading,meta,description,link);root.appendChild(article);
+        const actions=document.createElement("div");actions.className="card-actions";
+        const rename=document.createElement("button");rename.type="button";rename.className="action-small";rename.textContent="✎ Redenumește";
+        const remove=document.createElement("button");remove.type="button";remove.className="action-small danger";remove.textContent="🗑 Șterge din catalog";
+        actions.append(link,rename,remove);
+        const err=document.createElement("p");err.className="notice-error";err.setAttribute("role","alert");
+        const examId=exam.lab_code;
+        rename.onclick=async()=>{
+          const existing=metadata.get(examId)?.title||exam.module_title||"Examen independent";
+          const title=prompt("Noul nume al examenului:",existing);
+          if(title===null)return;
+          const cleaned=title.trim();
+          if(!cleaned||cleaned.length>160){err.textContent="Introduceți un nume de 1–160 de caractere.";return}
+          if(cleaned===existing)return;
+          rename.disabled=true;remove.disabled=true;err.textContent="";
+          try{await saveCatalogChange(teacherName,examId,cleaned,false);
+              await loadSavedExams(teacherName)
+          }catch(e){err.textContent="Redenumirea nu a fost salvată: "+e.message;rename.disabled=false;remove.disabled=false}
+        };
+        remove.onclick=async()=>{
+          const currentName=metadata.get(examId)?.title||exam.module_title||"Examen independent";
+          if(!confirm('Eliminați „'+currentName+'” din catalog?\n\nExamenul nu va mai apărea în listă. Rezultatele studenților și banca de întrebări sunt păstrate, nu șterse definitiv.'))return;
+          rename.disabled=true;remove.disabled=true;err.textContent="";
+          try{await saveCatalogChange(teacherName,examId,currentName,true);
+              await loadSavedExams(teacherName)
+          }catch(e){err.textContent="Eliminarea nu a fost salvată: "+e.message;rename.disabled=false;remove.disabled=false}
+        };
+        article.append(badge,heading,meta,description,actions,err);root.appendChild(article);
       }
     }catch(error){status.style.display="block";status.textContent="Nu s-a putut încărca lista examenelor: "+error.message}
+  }
+  async function saveCatalogChange(teacherName,examId,title,archived){
+    const row={session_id:null,name:"__CATALOG__",grp:"",lab_id:"independent",lab_code:examId,module:"independent_catalog_v1",module_title:title,score:0,total:0,pct:0,time_used:0,teacher:teacherName,semester:String(new Date().getFullYear()),specialization:"",study_year:"",answers_text:JSON.stringify({archived,title,updatedAt:Date.now()})};
+    const response=await fetch(endpoint,{method:"POST",headers:{...authHeaders,"Content-Type":"application/json","Prefer":"return=representation"},body:JSON.stringify(row)});
+    if(!response.ok)throw Error((await response.text()).slice(0,260));
+    const saved=await response.json();if(!Array.isArray(saved)||!saved.length)throw Error("Serverul nu a confirmat salvarea.");
   }
 })();
 </script>
