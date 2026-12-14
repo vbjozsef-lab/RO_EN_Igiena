@@ -142,11 +142,11 @@ a.btn,button.btn{display:inline-block;background:#4f46e5;color:white;border:0;te
       return r.json();
     };
     const deleteAndVerify=async(url,params,label)=>{
-      const before=await get(url+params+"&select=id");
+      const before=await get(url+params+"&select=lab_code");
       if(!before.length)return 0;
       const response=await fetch(url+params,{method:"DELETE",headers:{...authHeaders,"Prefer":"return=minimal"}});
       if(!response.ok)throw Error("Ștergere "+label+" "+response.status+": "+(await response.text()).slice(0,220));
-      const after=await get(url+params+"&select=id");
+      const after=await get(url+params+"&select=lab_code");
       if(after.length)throw Error(label+": "+after.length+" înregistrări există încă pe server (posibil lipsă permisiune DELETE / RLS).");
       return before.length;
     };
