@@ -135,7 +135,45 @@ async function publish(){const c=validatePlan();if(!c)return;
  const token="IND-S-"+uid(),session={id:token,lab_id:"independent",lab_code:c.id,expires_at:Date.now()+c.duration*60*1000+3600000,teacher:state.teacher,semester:String(new Date().getFullYear())};
  r=await sb("sessions",{method:"POST",body:JSON.stringify(session)});if(!r.ok)throw Error("Sesiunea QR: "+(await r.text()).slice(0,200));
  state.config=c;state.session={...session,token,url:location.href.split("?")[0]+"?token="+encodeURIComponent(token)};renderTeacher();note("Examen publicat. Acesta apare acum și în catalogul examenelor independente.",true)}catch(e){note("Nu a fost publicat complet: "+e.message)}finally{const b=$("#publish");if(b)b.disabled=false}}
-function renderSession(){const box=$("#sessionBox");if(!box)return;box.innerHTML='<div class="good"><b>Cod QR activ</b><div class="muted">Link pentru studenți:</div><a id="url" href="'+attr(state.session.url)+'">'+esc(state.session.url)+'</a><div id="qr" style="background:white;padding:10px;width:max-content;margin:12px 0"></div><button id="copyurl" class="btn alt">Copiază linkul</button></div>';new QRCode($("#qr"),{text:state.session.url,width:190,height:190});$("#copyurl").onclick=()=>navigator.clipboard.writeText(state.session.url)}
+
+// Revocations are stored as durable rows in Supabase; a QR is not merely hidden on screen.
+async function qrRevoked(token){
+ const r=await sb("results?module=eq.independent_qr_revoked_v1&session_id=eq."+encodeURIComponent(token)+"&select=session_id&limit=1");
+ if(!r.ok)throw Error("Nu se poate verifica starea codului QR.");
+ return (await r.json()).length>0;
+}
+async function cancelSessionQR(){
+ if(!state.session?.id||!state.teacher)return;
+ const token=state.session.id;
+ if(!confirm("Anulați codul QR? Studenții care AU ÎNCEPUT examenul îl pot termina, dar nu se mai acceptă intrări noi."))return;
+ const button=$("#cancelQR");if(button)button.disabled=true;
+ try{
+  if(!(await qrRevoked(token))){
+   const row={session_id:token,name:"__QR_REVOKED__",grp:"",lab_id:"independent",lab_code:state.session.lab_code,module:"independent_qr_revoked_v1",module_title:state.config?.title||"",score:0,total:0,pct:0,time_used:0,teacher:state.teacher,semester:String(new Date().getFullYear()),specialization:"",study_year:"",answers_text:JSON.stringify({revoked:true,at:new Date().toISOString()})};
+   const r=await sb("results",{method:"POST",body:JSON.stringify(row)});
+   if(!r.ok)throw Error((await r.text()).slice(0,250));
+  }
+  if(!(await qrRevoked(token)))throw Error("Anularea nu a fost confirmată de server.");
+  state.session.revoked=true;renderSession();
+  note("Codul QR a fost anulat. Studenții deja începuți pot termina examenul.",true);
+ }catch(e){if(button)button.disabled=false;note("Anularea codului QR a eșuat: "+e.message)}
+}
+async function studentPreviouslyEliminated(token,identity){
+ const r=await sb("results?module=eq.independent_result_v1&session_id=eq."+encodeURIComponent(token)+"&name=eq."+encodeURIComponent(identity)+"&select=answers_text&order=created_at.desc&limit=100");
+ if(!r.ok)throw Error("Nu se poate verifica istoricul candidatului.");
+ const entries=await r.json();
+ return entries.some(row=>{try{return JSON.parse(row.answers_text||"{}").disqualified===true}catch(e){return false}});
+}
+function renderSession(){
+ const box=$("#sessionBox");if(!box)return;
+ if(state.session.revoked){
+  box.innerHTML='<div class="bad"><b>Cod QR anulat</b><p>Accesul pentru studenți noi este închis. Cei care au început pot finaliza examenul.</p></div>';return;
+ }
+ box.innerHTML='<div class="good"><b>Cod QR activ</b><div class="muted">Link pentru studenți:</div><a id="url" href="'+attr(state.session.url)+'">'+esc(state.session.url)+'</a><div id="qr" style="background:white;padding:10px;width:max-content;margin:12px 0"></div><div class="row"><button id="copyurl" class="btn alt">Copiază linkul</button><button id="cancelQR" class="btn danger">Anulează codul QR</button></div></div>';
+ new QRCode($("#qr"),{text:state.session.url,width:190,height:190});
+ $("#copyurl").onclick=()=>navigator.clipboard.writeText(state.session.url);
+ $("#cancelQR").onclick=cancelSessionQR;
+}
 
 function exportExamResultsCSV(){
  const rows=window.examRows||[];
@@ -215,11 +253,26 @@ function showDetail(row){
  }).join("");
  $("#results").prepend(div);$("#closeDetail").onclick=()=>div.remove();div.scrollIntoView({behavior:"smooth"});
 }
-async function studentEntry(token){$("#app").innerHTML='<div class="card">Verificăm sesiunea QR…</div>';try{const r=await sb("sessions?id=eq."+encodeURIComponent(token)+"&select=*");if(!r.ok)throw Error("Nu se poate verifica sesiunea.");const rows=await r.json(),s=rows[0];if(!s||!String(s.lab_code).startsWith("IND-"))throw Error("Cod QR invalid.");const expiry=Number(s.expires_at)||Date.parse(s.expires_at);if(Date.now()>expiry)throw Error("Sesiunea QR a expirat.");
+async function studentEntry(token){$("#app").innerHTML='<div class="card">Verificăm sesiunea QR…</div>';try{const r=await sb("sessions?id=eq."+encodeURIComponent(token)+"&select=*");if(!r.ok)throw Error("Nu se poate verifica sesiunea.");const rows=await r.json(),s=rows[0];if(!s||!String(s.lab_code).startsWith("IND-"))throw Error("Cod QR invalid.");const expiry=Number(s.expires_at)||Date.parse(s.expires_at);if(Date.now()>expiry)throw Error("Sesiunea QR a expirat.");if(await qrRevoked(token))throw Error("Codul QR a fost anulat de profesor. Nu sunt acceptate înscrieri noi.");
  const b=await sb("results?lab_code=eq."+encodeURIComponent(s.lab_code)+"&module=eq.independent_bank_v1&select=answers_text&order=created_at.desc&limit=1");if(!b.ok)throw Error("Banca de întrebări nu poate fi încărcată.");const bank=await b.json();if(!bank.length)throw Error("Nu există o bancă publicată.");state.config=JSON.parse(bank[0].answers_text);const renamed=await catalogMeta(s.lab_code);if(renamed?.title)state.config.title=renamed.title;state.session=s;
  const field=state.config.identity==="name"?"Nume și prenume":"Număr matricol";
  $("#app").innerHTML='<div class="card" style="max-width:560px;margin:20px auto"><h1>'+esc(state.config.title)+'</h1><p>'+state.config.count+' întrebări · '+state.config.duration+' minute</p><label>'+field+'</label><input id="studentId" autocomplete="name" placeholder="'+field+'"><button id="begin" class="btn" style="margin-top:15px">Începe examenul</button><div id="feedback"></div></div>';
- $("#begin").onclick=()=>{const id=$("#studentId").value.trim();if(id.length<3){note("Introduceți "+field.toLowerCase()+".");return}state.student={name:state.config.identity==="name"?id:id,matricol:state.config.identity==="matricol"?id:""};startStudent();if(state.unsaved&&document.fullscreenEnabled&&document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().catch(()=>examLeaveWarning())}else if(state.unsaved){examLeaveWarning()}}}catch(e){$("#app").innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
+ $("#begin").onclick=async()=>{
+ const id=$("#studentId").value.trim();if(id.length<3){note("Introduceți "+field.toLowerCase()+".");return}
+ const btn=$("#begin");btn.disabled=true;
+ try{
+  // Check AGAIN at the actual start, to reject candidates who opened a QR before revocation.
+  if(await qrRevoked(token))throw Error("Codul QR a fost anulat. Nu mai puteți începe acest examen.");
+  if(Date.now()>expiry)throw Error("Codul QR a expirat.");
+  if(await studentPreviouslyEliminated(token,id))throw Error("Ați fost eliminat din acest examen pentru două ieșiri din ecranul complet.");
+  state.student={name:id,matricol:state.config.identity==="matricol"?id:""};
+  startStudent();
+  if(state.unsaved&&document.fullscreenEnabled&&document.documentElement.requestFullscreen){
+   document.documentElement.requestFullscreen().catch(()=>examLeaveWarning());
+  }else if(state.unsaved){examLeaveWarning()}
+ }catch(e){note(e.message);btn.disabled=false}
+};
+}catch(e){$("#app").innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
 function examLeaveWarning(){
  if(!state.unsaved||state.saving)return;
