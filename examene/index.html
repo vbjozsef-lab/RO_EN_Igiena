@@ -40,14 +40,14 @@ a.secondary{background:#eef2ff;color:#3730a3;text-decoration:none;border-radius:
       <a class="btn" href="../kurzusfogaszat2026/?from=portal">Deschide examenul →</a>
     </article>
     <article class="card">
-      <span class="eyebrow">Examen configurabil · Nou</span>
+      <span class="eyebrow">Examen nou</span>
       <h2>➕ Creează examen nou</h2>
-      <p class="meta">Import PPTX · Bancă de întrebări · QR · Rezultate</p>
-      <p>Încărcați până la 12 prezentări, configurați distribuția întrebărilor și alegeți autentificarea prin nume sau număr matricol. Revizuiți întrebările înainte de publicare.</p>
+      <p class="meta">Import JSON · Configurare · QR · Rezultate</p>
+      <p>Importați o bancă JSON de întrebări, configurați examenul și publicați-l. După publicare, examenul va rămâne în catalog pentru acces la rezultate și răspunsuri.</p>
       <a class="btn" href="./nou/">Configurează un examen →</a>
     </article>
   </section>
-  <div class="note" style="margin-top:26px">Datele și codurile QR ale examenului Kurzusfogászat 2026 rămân la adresa lor originală. Acest catalog este doar centrul de navigare.</div>
+  <h2 style="margin-top:32px">Examene independente publicate</h2><p>Examenele publicate sunt salvate separat și pot fi redeschise oricând pentru rezultate și lucrări detaliate.</p><div id="savedStatus" class="note" role="status">Se încarcă examenele publicate…</div><section class="grid" id="savedExams" aria-label="Examene publicate"></section><div class="note" style="margin-top:26px">Datele examenului Kurzusfogászat 2026 rămân la adresa lui originală. Examenele independente apar automat mai sus după publicare.</div>
 </main>
 <div id="guard" class="wrap">
   <h1>🔐 Acces profesori</h1>
@@ -62,6 +62,31 @@ a.secondary{background:#eef2ff;color:#3730a3;text-decoration:none;border-radius:
     if(s && typeof s.teacher==="string" && s.teacher.length>0 && Date.now()-Number(s.at)<8*60*60*1000 && Date.now()>=Number(s.at)) teacher=s.teacher;
   } catch(e) {}
   document.getElementById(teacher?"main":"guard").style.display="block";
+  if(teacher)loadSavedExams(teacher);
+  async function loadSavedExams(teacherName){
+    const status=document.getElementById("savedStatus"),root=document.getElementById("savedExams");
+    const endpoint="https://hgknirjorjvlofhngvcp.supabase.co/rest/v1/results";
+    const key="sb_publishable_PnUOkG2Tpw3wKa9hTZc3Yw_T0bnhFAO";
+    const query="?lab_id=eq.independent&module=eq.independent_bank_v1&teacher=eq."+encodeURIComponent(teacherName)+"&select=lab_code,module_title,created_at&order=created_at.desc&limit=500";
+    try{
+      const response=await fetch(endpoint+query,{headers:{"apikey":key,"Authorization":"Bearer "+key}});
+      if(!response.ok)throw Error("Eroare "+response.status+": "+(await response.text()).slice(0,180));
+      const rows=await response.json(),seen=new Set(),exams=[];
+      for(const row of rows){if(!row.lab_code||seen.has(row.lab_code))continue;seen.add(row.lab_code);exams.push(row)}
+      status.style.display="none";
+      if(!exams.length){status.style.display="block";status.textContent="Nu aveți încă examene independente publicate. Creați un examen nou pentru a-l vedea aici.";return}
+      root.replaceChildren();
+      for(const exam of exams){
+        const article=document.createElement("article");article.className="card";
+        const badge=document.createElement("span");badge.className="eyebrow";badge.textContent="Examen publicat";
+        const heading=document.createElement("h2");heading.textContent="📋 "+(exam.module_title||"Examen independent");
+        const meta=document.createElement("p");meta.className="meta";meta.textContent="Publicat: "+new Date(exam.created_at).toLocaleString("ro-RO");
+        const description=document.createElement("p");description.textContent="Rezultate, note și răspunsuri detaliate pentru fiecare student.";
+        const link=document.createElement("a");link.className="btn";link.href="./nou/?exam="+encodeURIComponent(exam.lab_code);link.textContent="Rezultate și Detalii →";
+        article.append(badge,heading,meta,description,link);root.appendChild(article);
+      }
+    }catch(error){status.style.display="block";status.textContent="Nu s-a putut încărca lista examenelor: "+error.message}
+  }
 })();
 </script>
 </body></html>
