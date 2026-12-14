@@ -62,8 +62,16 @@ function answersCorrect(item,selected){
  return expected.length===chosen.length&&expected.every((v,i)=>v===chosen[i]);
 }
 function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x}))};}
+function questionKey(q){
+ return String(q?.q||"").normalize("NFKC").toLocaleLowerCase("hu-HU").replace(/[^\\p{L}\\p{N}]+/gu," ").trim().replace(/\\s+/g," ");
+}
+function uniqueQuestions(questions){
+ const seen=new Set();
+ return questions.filter(q=>{const key=questionKey(q);if(!key||seen.has(key))return false;seen.add(key);return true});
+}
 function getPpts(cfg){return [...new Set(cfg.questions.map(q=>q.ppt))]}
-function selectQuestions(cfg){const bank=cfg.questions.filter(validQuestion),ppts=getPpts(cfg),n=cfg.count,min=cfg.minPer,max=cfg.maxPer;
+function selectQuestions(cfg){const bank=uniqueQuestions(cfg.questions.filter(validQuestion)),ppts=getPpts({questions:bank}),n=cfg.count,min=cfg.minPer,max=cfg.maxPer;
+ if(bank.length<n)throw Error("Banca are numai "+bank.length+" întrebări DISTINCTE pentru un examen de "+n+". Importați o bancă fără întrebări repetate.");
  if(!ppts.length||!Number.isInteger(n)||n<1||n>200)throw Error("Număr de întrebări invalid (1–200).");
  if(min>max||min<0||max<1)throw Error("Limitele pe PPT sunt invalide.");
  if(n<ppts.length*min||n>ppts.length*max)throw Error("Distribuție imposibilă: "+ppts.length+" prezentări × minim "+min+" / maxim "+max+" pentru "+n+" întrebări.");
@@ -108,6 +116,7 @@ async function importJson(e){
   if(!items.length)throw Error("Fișierul JSON nu conține întrebări.");
   const parsed=items.map(normalizeQuestion),invalid=parsed.filter(q=>!validQuestion(q));
   if(invalid.length)throw Error("Import oprit: "+invalid.length+" întrebări fără variante distincte sau fără toate răspunsurile corecte marcate.");
+  const distinct=uniqueQuestions(parsed);if(distinct.length!==parsed.length)throw Error("Import oprit: "+(parsed.length-distinct.length)+" întrebări repetate. Folosiți banca corectată fără duplicate.");
   if(state.questions.length&&!confirm("Înlocuiți cele "+state.questions.length+" întrebări din editor cu cele "+parsed.length+" întrebări din fișier? Băncile nu vor fi combinate."))return;
   state.questions=parsed;
   state.config={...(state.config||defaultCfg()),questions:parsed};
@@ -241,7 +250,7 @@ function disableExamGuard(){
  $("#examLeaveOverlay")?.remove();
 }
 
-function startStudent(){try{const c=state.config;let picked;if(c.mode==="common"){picked=c.commonIds.map(id=>c.questions.find(x=>x.id===id));if(picked.some(x=>!x))throw Error("Banca publicată este incompletă.");}else picked=selectQuestions(c);state.items=questionOrder(picked);state.answers={};state.started=Date.now();state.unsaved=true;state.leftExamTab=false;enableExamGuard();clearInterval(state.clock);state.clock=setInterval(()=>{const remaining=Math.max(0,Math.ceil(c.duration*60-(Date.now()-state.started)/1000));const el=$("#timer");if(el)el.textContent=Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");if(!remaining){clearInterval(state.clock);finish()}},1000);showExam(0)}catch(e){note(e.message)}}
+function startStudent(){try{const c=state.config;let picked;if(c.mode==="common"){picked=c.commonIds.map(id=>c.questions.find(x=>x.id===id));if(picked.some(x=>!x))throw Error("Banca publicată este incompletă.");if(uniqueQuestions(picked).length!==picked.length)throw Error("Acest examen publicat conține întrebări repetate. Profesorul trebuie să publice varianta corectată, cu întrebări distincte.");}else picked=selectQuestions(c);state.items=questionOrder(picked);state.answers={};state.started=Date.now();state.unsaved=true;state.leftExamTab=false;enableExamGuard();clearInterval(state.clock);state.clock=setInterval(()=>{const remaining=Math.max(0,Math.ceil(c.duration*60-(Date.now()-state.started)/1000));const el=$("#timer");if(el)el.textContent=Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");if(!remaining){clearInterval(state.clock);finish()}},1000);showExam(0)}catch(e){note(e.message)}}
 function showExam(i){
  const c=state.config,elapsed=(Date.now()-state.started)/60000;if(elapsed>=c.duration){finish();return}
  const item=state.items[i],multi=isMulti(item),chosen=state.answers[i],selected=Array.isArray(chosen)?chosen:chosen===undefined?[]:[chosen];
