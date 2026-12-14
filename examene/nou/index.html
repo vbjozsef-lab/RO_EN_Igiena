@@ -158,6 +158,25 @@ async function cancelSessionQR(){
   note("Codul QR a fost anulat. Studenții deja începuți pot termina examenul.",true);
  }catch(e){if(button)button.disabled=false;note("Anularea codului QR a eșuat: "+e.message)}
 }
+async function reloadTeacherQR(){
+ const box=$("#sessionBox");
+ if(!state.teacher||!state.config?.id||!box)return;
+ try{
+  const path="sessions?lab_code=eq."+encodeURIComponent(state.config.id)+"&select=*&limit=100";
+  const response=await sb(path);
+  if(!response.ok)throw Error("Nu se pot încărca codurile QR.");
+  const sessions=(await response.json()).filter(row=>String(row.id||"").startsWith("IND-S-"));
+  if(!sessions.length)return;
+  sessions.sort((a,b)=>Number(b.expires_at||0)-Number(a.expires_at||0));
+  const active=sessions.find(row=>{const exp=Number(row.expires_at)||Date.parse(row.expires_at);return Date.now()<exp});
+  const selected=active||sessions[0];
+  const revoked=await qrRevoked(selected.id);
+  if(!$("#sessionBox")||state.config.id!==selected.lab_code)return;
+  state.session={...selected,url:location.href.split("?")[0]+"?token="+encodeURIComponent(selected.id),revoked};
+  renderSession();
+  if(!active&&!revoked)$("#sessionBox").insertAdjacentHTML("beforeend",'<p class="muted">Codul QR a expirat.</p>');
+ }catch(e){if($("#sessionBox"))$("#sessionBox").textContent="Starea ultimului cod QR nu poate fi încărcată: "+e.message}
+}
 async function studentPreviouslyEliminated(token,identity){
  const r=await sb("results?module=eq.independent_result_v1&session_id=eq."+encodeURIComponent(token)+"&name=eq."+encodeURIComponent(identity)+"&select=answers_text&order=created_at.desc&limit=100");
  if(!r.ok)throw Error("Nu se poate verifica istoricul candidatului.");
@@ -210,7 +229,7 @@ async function loadPublished(){
   window.independentPublished=unique;
   box.innerHTML=unique.length?unique.map((row,i)=>'<div class="question"><b>'+esc(row.module_title)+'</b><div class="muted">'+esc(new Date(row.created_at).toLocaleString("ro-RO"))+'</div><button class="btn alt" data-restore="'+i+'">Deschide banca și rezultatele</button></div>').join(""):'<p>Nu există examene publicate de acest profesor.</p>';
   $$("[data-restore]").forEach(b=>b.onclick=()=>{
-   const row=window.independentPublished[Number(b.dataset.restore)];try{const cfg=JSON.parse(row.answers_text);cfg.title=row.module_title||cfg.title;state.config=cfg;state.questions=cfg.questions||[];state.session=null;renderTeacher();loadResults();window.scrollTo(0,0)}catch(e){alert("Datele examenului nu au putut fi citite: "+e.message)}
+   const row=window.independentPublished[Number(b.dataset.restore)];try{const cfg=JSON.parse(row.answers_text);cfg.title=row.module_title||cfg.title;state.config=cfg;state.questions=cfg.questions||[];state.session=null;renderTeacher();loadResults();reloadTeacherQR();window.scrollTo(0,0)}catch(e){alert("Datele examenului nu au putut fi citite: "+e.message)}
   })
  }catch(e){box.innerHTML='<div class="bad">'+esc(e.message)+'</div>'}
 }
@@ -236,7 +255,7 @@ async function openSavedExam(id){
   const meta=await catalogMeta(id,state.teacher);
   if(meta?.title)cfg.title=meta.title;
   state.config=cfg;state.questions=cfg.questions||[];state.session=null;
-  renderTeacher();loadResults();
+  renderTeacher();loadResults();reloadTeacherQR();
   const result=$("#results");if(result)result.scrollIntoView({behavior:"smooth",block:"start"});
  }catch(e){$("#app").innerHTML='<div class="card bad"><h2>Eroare la deschiderea examenului</h2><p>'+esc(e.message)+'</p><a class="btn alt" href="../">← Catalog examene</a></div>'}
 }
