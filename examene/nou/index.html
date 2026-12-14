@@ -2,7 +2,6 @@
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Examen nou · Igienă Campus</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 :root{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#1c2b48;background:#f4f6fb}
 *{box-sizing:border-box}body{margin:0}header{background:#15264c;color:#fff;padding:19px max(16px,calc((100vw - 1200px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -31,7 +30,7 @@ textarea{min-height:90px;resize:vertical}.btn{display:inline-flex;align-items:ce
 "use strict";
 const SB="https://hgknirjorjvlofhngvcp.supabase.co",KEY="sb_publishable_PnUOkG2Tpw3wKa9hTZc3Yw_T0bnhFAO";
 const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
-const state={ppt:[],questions:[],config:null,session:null,student:null,items:[],answers:{},started:0,teacher:""};
+const state={questions:[],config:null,session:null,student:null,items:[],answers:{},started:0,teacher:""};
 const esc=s=>String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
 const attr=s=>esc(s);
 const uid=()=>Math.random().toString(36).slice(2,8).toUpperCase()+Date.now().toString(36).toUpperCase();
@@ -40,10 +39,10 @@ const rnd=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.rando
 const note=(s,good=false)=>{const e=$("#feedback");if(e)e.innerHTML='<div class="'+(good?"good":"bad")+'">'+esc(s)+'</div>';};
 function sb(path,options={}){return fetch(SB+"/rest/v1/"+path,{...options,headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+KEY,"Prefer":options.prefer||"return=minimal",...(options.headers||{})}})}
 function teacherAccess(){try{const x=JSON.parse(sessionStorage.getItem("igiena_teacher_portal_v1")||"null");return x&&x.teacher&&Date.now()-Number(x.at)<8*3600000&&Date.now()>=Number(x.at)?x.teacher:""}catch(e){return""}}
-const defaultCfg=()=>({id:"IND-"+uid(),title:"Examen independent",mode:"common",identity:"name",count:20,minPer:1,maxPer:3,duration:60,perPpt:5,questions:[]});
+const defaultCfg=()=>({id:"IND-"+uid(),title:"Examen independent",mode:"common",identity:"name",count:20,minPer:1,maxPer:3,duration:60,questions:[]});
 function normalizeQuestion(q){const o=Array.isArray(q.o)?q.o:Array.isArray(q.options)?q.options:[];const correct=q.c??q.correct??0;return {id:String(q.id||uid()),q:String(q.q||q.question||"").trim(),o:o.map(x=>String(x).trim()),c:Number(Array.isArray(correct)?correct[0]:correct),ppt:String(q.ppt||q.presentation||"PPT 1"),difficulty:String(q.difficulty||"ușor"),source:String(q.source||q.slide||"")};}
 function validQuestion(q){return q.q.length>=12&&q.o.length===4&&q.o.every(x=>x.length>0)&&Number.isInteger(q.c)&&q.c>=0&&q.c<4&&new Set(q.o.map(x=>x.toLowerCase())).size===4}
-function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),perPpt:Number($("#perPpt")?.value||c.perPpt),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x}))};}
+function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x}))};}
 function getPpts(cfg){return [...new Set(cfg.questions.map(q=>q.ppt))]}
 function selectQuestions(cfg){const bank=cfg.questions.filter(validQuestion),ppts=getPpts(cfg),n=cfg.count,min=cfg.minPer,max=cfg.maxPer;
  if(!ppts.length||!Number.isInteger(n)||n<1||n>200)throw Error("Număr de întrebări invalid (1–200).");
@@ -56,19 +55,17 @@ function selectQuestions(cfg){const bank=cfg.questions.filter(validQuestion),ppt
  return rnd(groups.flatMap(g=>g.chosen));
 }
 function questionOrder(questions){return rnd(questions.map(q=>{const idx=rnd([0,1,2,3]);return {...q,o:idx.map(i=>q.o[i]),c:idx.indexOf(q.c)}}))}
-function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const ppts=state.ppt;const count=state.questions.filter(validQuestion).length;
+function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const count=state.questions.filter(validQuestion).length;
  $("#app").innerHTML=
- '<div class="row" style="justify-content:space-between"><div><div class="tag">Profesor · '+esc(state.teacher)+'</div><h1>Examen nou</h1><p>Configurați prezentările, întrebările, repartizarea și autentificarea studenților.</p></div><a class="btn alt" href="../">← Catalog</a></div>'+
- '<div class="cols"><section class="card"><h2>1. Materiale și bancă de întrebări</h2><label>Încărcați până la 12 fișiere PowerPoint (.pptx)</label><input id="ppts" type="file" accept=".pptx" multiple><div class="muted small">Textul PPT este citit local. Pentru generarea de întrebări corecte cu AI, exportați cererea și importați setul revizuit de întrebări.</div><div id="pptlist">'+ppts.map(x=>'<div class="tag" style="margin:5px;display:inline-block">'+esc(x.name)+' · '+x.slides.length+' slide-uri</div>').join("")+'</div>'+
- '<div class="row" style="margin-top:10px"><button class="btn alt" id="prompt">📋 Copiază cererea pentru generarea întrebărilor</button><button class="btn alt" id="export">Export JSON</button></div>'+
- '<label>Import bancă de întrebări (.json)</label><input id="json" type="file" accept=".json,application/json"><div class="notice">Întrebările generate trebuie verificate înainte de publicare. Nu inventăm răspunsuri corecte din textul slide-urilor.</div>'+
+ '<div class="row" style="justify-content:space-between"><div><div class="tag">Profesor · '+esc(state.teacher)+'</div><h1>Examen nou</h1><p>Importați banca de întrebări, alegeți distribuția și configurați autentificarea studenților.</p></div><a class="btn alt" href="../">← Catalog</a></div>'+
+ '<div class="cols"><section class="card"><h2>1. Import bancă de întrebări</h2><p>Pregătiți întrebările separat și încărcați aici fișierul JSON. Nu este necesară încărcarea prezentărilor PPT și nu se generează întrebări pe această pagină.</p><label>Import bancă de întrebări (.json)</label><input id="json" type="file" accept=".json,application/json"><div class="notice">Importul înlocuiește banca aflată în editor, nu o combină cu alte examene. Verificați întrebările și răspunsurile înainte de publicare.</div><div class="row"><button class="btn alt" id="export">Exportă banca JSON</button></div>'+
  '<h3>Adăugați / corectați manual o întrebare</h3><label>Prezentare</label><input id="qppt" placeholder="Numele PPT (ex. LP1)"><label>Întrebare</label><textarea id="qq" placeholder="Enunțul întrebării"></textarea>'+
  [0,1,2,3].map(i=>'<label>Varianta '+String.fromCharCode(65+i)+'</label><input id="qo'+i+'" placeholder="Răspuns '+String.fromCharCode(65+i)+'">').join("")+
  '<div class="grid"><div><label>Răspuns corect</label><select id="qc"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div><div><label>Dificultate</label><select id="qd"><option>ușor</option><option>mediu</option><option>dificil</option></select></div></div><label>Referință slide / sursă</label><input id="qsource" placeholder="Slide 4 · definiție"><button class="btn" id="addq" style="margin-top:12px">Adaugă întrebarea</button></section>'+
  '<section class="card"><h2>2. Configurare examen</h2><label>Denumire examen</label><input id="title" value="'+attr(c.title)+'"><div class="grid"><div><label>Întrebări / test</label><input type="number" id="count" min="1" max="200" value="'+c.count+'"></div><div><label>Durată (minute)</label><input type="number" id="duration" min="5" max="240" value="'+c.duration+'"></div></div>'+
  '<label>Distribuire între studenți</label><select id="mode"><option value="common" '+(c.mode==="common"?"selected":"")+'>Aceleași întrebări, ordine diferită</option><option value="individual" '+(c.mode==="individual"?"selected":"")+'>Combinații diferite din banca de întrebări</option></select>'+
  '<label>Identificare student</label><select id="identity"><option value="name" '+(c.identity==="name"?"selected":"")+'>Nume și prenume</option><option value="matricol" '+(c.identity==="matricol"?"selected":"")+'>Număr matricol</option></select>'+
- '<div class="grid"><div><label>Min. întrebări / PPT</label><input id="minPer" type="number" min="0" max="200" value="'+c.minPer+'"></div><div><label>Max. întrebări / PPT</label><input id="maxPer" type="number" min="1" max="200" value="'+c.maxPer+'"></div><div><label>Întrebări de generat / PPT (în cererea AI)</label><input id="perPpt" type="number" min="1" max="100" value="'+c.perPpt+'"></div></div>'+
+ '<div class="grid"><div><label>Min. întrebări / PPT</label><input id="minPer" type="number" min="0" max="200" value="'+c.minPer+'"></div><div><label>Max. întrebări / PPT</label><input id="maxPer" type="number" min="1" max="200" value="'+c.maxPer+'"></div></div>'+
  '<p class="muted">Exemplu: 20 de întrebări, min. 1 și max. 3 din fiecare PPT; banca poate conține 100 de întrebări.</p>'+
  '<div class="row"><button id="validate" class="btn alt">Verifică distribuția</button><button class="btn" id="publish">Publică și generează QR</button></div><div id="feedback"></div><div id="sessionBox"></div></section></div>'+
  '<section class="card"><div class="row" style="justify-content:space-between"><h2>3. Bancă de întrebări · '+count+' validate / '+state.questions.length+' total</h2><button class="btn alt" id="reloadResults">Actualizează rezultatele</button></div><div class="questions">'+(state.questions.length?state.questions.map((q,i)=>'<div class="question"><b>'+esc(q.ppt)+' · '+esc(q.difficulty)+' '+(validQuestion(q)?"✅":"⚠️")+'</b>'+esc(q.q)+'<div class="muted">'+q.o.map((o,j)=>String.fromCharCode(65+j)+": "+o+(j===q.c?" ✓":"")).map(esc).join(" · ")+'</div><div class="muted">Sursa: '+esc(q.source||"neprecizată")+'</div><button class="btn alt" style="margin-top:8px;padding:6px" data-edit="'+i+'">Editează</button> <button class="btn danger" style="padding:6px" data-delete="'+i+'">Șterge</button></div>').join(""):'<p>Nu există întrebări. Importați o bancă JSON sau creați întrebări manual.</p>')+'</div></section>'+
@@ -76,7 +73,7 @@ function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const
  bindTeacher();if(state.session)renderSession();
 }
 function bindTeacher(){
- $("#ppts").onchange=importPpts;$("#json").onchange=importJson;$("#prompt").onclick=copyPrompt;
+ $("#json").onchange=importJson;
  $("#export").onclick=()=>download("banca-intrebari.json",JSON.stringify({questions:state.questions},null,2));
  $("#addq").onclick=addQuestion;$("#validate").onclick=validatePlan;$("#publish").onclick=publish;
  $("#reloadResults").onclick=loadResults;$("#listPublished").onclick=loadPublished;
@@ -84,12 +81,21 @@ function bindTeacher(){
  $$("[data-edit]").forEach(b=>b.onclick=()=>{const ix=Number(b.dataset.edit),q=state.questions[ix];$("#qppt").value=q.ppt;$("#qq").value=q.q;q.o.forEach((v,i)=>$("#qo"+i).value=v);$("#qc").value=q.c;$("#qd").value=q.difficulty;$("#qsource").value=q.source;state.questions.splice(ix,1);note("Întrebarea a fost încărcată în editor. Salvați varianta corectată.");});
 }
 function download(name,data){const blob=new Blob([data],{type:"application/json;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-async function importPpts(e){const files=[...e.target.files];if(state.ppt.length+files.length>12){alert("Maximum 12 prezentări PPTX.");return}if(!window.JSZip){alert("Biblioteca PPTX nu este disponibilă. Reîncărcați pagina.");return}
- try{for(const file of files){if(!/\.pptx$/i.test(file.name))throw Error(file.name+" nu este PPTX.");const zip=await JSZip.loadAsync(file);const slideNames=Object.keys(zip.files).filter(x=>/^ppt\/slides\/slide\d+\.xml$/.test(x)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));const slides=[];for(const name of slideNames){const xml=await zip.file(name).async("string"),doc=new DOMParser().parseFromString(xml,"application/xml");const text=[...doc.getElementsByTagNameNS("*","t")].map(x=>x.textContent).join(" ").replace(/\s+/g," ").trim();if(text)slides.push({slide:Number(name.match(/slide(\d+)/)[1]),text})}state.ppt.push({name:file.name.replace(/\.pptx$/i,""),slides})}renderTeacher()}catch(err){alert("Eroare PPTX: "+err.message)}}
-async function importJson(e){try{const text=await e.target.files[0].text(),obj=JSON.parse(text),items=Array.isArray(obj)?obj:obj.questions;if(!Array.isArray(items))throw Error("JSON trebuie să conțină o listă questions.");const parsed=items.map(normalizeQuestion);const invalid=parsed.filter(q=>!validQuestion(q));state.questions.push(...parsed);renderTeacher();alert("Importate: "+parsed.length+"; necesită corectare: "+invalid.length)}catch(err){alert("Importul a eșuat: "+err.message)}}
-function copyPrompt(){const c=data(),ppt=state.ppt;if(!ppt.length){alert("Încărcați prezentările întâi.");return}
- const instruction='Generează '+c.perPpt+' întrebări grilă cu dificultate ușoară DIN FIECARE prezentare de mai jos. Fiecare întrebare are exact 4 variante și o singură variantă corectă. Folosește strict fapte explicite din material, fără cunoștințe externe. Nu formula întrebări neclare. Pentru fiecare întrebare include referința la slide. Returnează STRICT JSON {"questions":[{"q":"...","o":["...","...","...","..."],"c":0,"ppt":"NUMELE EXACT","difficulty":"ușor","source":"Slide N"}]}. "c" este indexul 0..3 al variantei corecte. Dacă o afirmație nu poate fi verificată din slide, exclude întrebarea. \n\n'+ppt.map(p=>'PREZENTARE: '+p.name+'\n'+p.slides.map(x=>'Slide '+x.slide+': '+x.text).join('\n')).join('\n\n');
- navigator.clipboard.writeText(instruction).then(()=>alert("Cererea pentru AI a fost copiată. Generați JSON și importați-l aici pentru verificare.")).catch(()=>{download("cerere-ai.json",JSON.stringify({prompt:instruction}))})}
+async function importJson(e){
+ try{
+  const file=e.target.files?.[0];if(!file)return;
+  const obj=JSON.parse(await file.text()),items=Array.isArray(obj)?obj:obj.questions;
+  if(!Array.isArray(items))throw Error("Fișierul JSON trebuie să conțină o listă questions.");
+  if(!items.length)throw Error("Fișierul JSON nu conține întrebări.");
+  const parsed=items.map(normalizeQuestion),invalid=parsed.filter(q=>!validQuestion(q));
+  if(invalid.length)throw Error("Import oprit: "+invalid.length+" întrebări nu au 4 răspunsuri distincte, un singur răspuns corect sau un enunț valid.");
+  if(state.questions.length&&!confirm("Înlocuiți cele "+state.questions.length+" întrebări din editor cu cele "+parsed.length+" întrebări din fișier? Băncile nu vor fi combinate."))return;
+  state.questions=parsed;
+  state.config={...(state.config||defaultCfg()),questions:parsed};
+  renderTeacher();
+  alert("Banca a fost încărcată: "+parsed.length+" întrebări din "+getPpts({questions:parsed}).length+" prezentări. Configurați examenul și verificați distribuția.");
+ }catch(err){alert("Importul a eșuat: "+err.message);}
+}
 function addQuestion(){const q=normalizeQuestion({q:$("#qq").value,o:[0,1,2,3].map(i=>$("#qo"+i).value),c:Number($("#qc").value),ppt:$("#qppt").value||"PPT 1",difficulty:$("#qd").value,source:$("#qsource").value});if(!validQuestion(q)){alert("Completați enunțul, cele 4 opțiuni distincte și răspunsul corect.");return}state.questions.push(q);renderTeacher()}
 function validatePlan(){try{const c=data();if(c.questions.some(x=>!validQuestion(x)))throw Error("Există întrebări invalide în bancă. Corectați sau ștergeți.");const pool=selectQuestions(c),counts={};pool.forEach(x=>counts[x.ppt]=(counts[x.ppt]||0)+1);note("Distribuție validă: "+Object.entries(counts).map(x=>x.join(": ")).join(" · "),true);return c}catch(e){note(e.message);return null}}
 async function publish(){const c=validatePlan();if(!c)return;
@@ -112,7 +118,7 @@ async function loadPublished(){
   window.independentPublished=unique;
   box.innerHTML=unique.length?unique.map((row,i)=>'<div class="question"><b>'+esc(row.module_title)+'</b><div class="muted">'+esc(new Date(row.created_at).toLocaleString("ro-RO"))+'</div><button class="btn alt" data-restore="'+i+'">Deschide banca și rezultatele</button></div>').join(""):'<p>Nu există examene publicate de acest profesor.</p>';
   $("[data-restore]").forEach(b=>b.onclick=()=>{
-   const row=window.independentPublished[Number(b.dataset.restore)];try{const cfg=JSON.parse(row.answers_text);state.config=cfg;state.questions=cfg.questions||[];state.ppt=[];state.session=null;renderTeacher();loadResults();window.scrollTo(0,0)}catch(e){alert("Datele examenului nu au putut fi citite: "+e.message)}
+   const row=window.independentPublished[Number(b.dataset.restore)];try{const cfg=JSON.parse(row.answers_text);state.config=cfg;state.questions=cfg.questions||[];state.session=null;renderTeacher();loadResults();window.scrollTo(0,0)}catch(e){alert("Datele examenului nu au putut fi citite: "+e.message)}
   })
  }catch(e){box.innerHTML='<div class="bad">'+esc(e.message)+'</div>'}
 }
