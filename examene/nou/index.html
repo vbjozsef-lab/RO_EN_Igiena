@@ -117,7 +117,7 @@ async function loadPublished(){
   const unique=[],ids=new Set();for(const row of rows){if(ids.has(row.lab_code))continue;ids.add(row.lab_code);unique.push(row)}
   const m=await sb("results?lab_id=eq.independent&module=eq.independent_catalog_v1&teacher=eq."+encodeURIComponent(state.teacher)+"&select=lab_code,module_title,answers_text&order=created_at.desc&limit=1000");
   if(m.ok){const marks=await m.json(),seen=new Set(),meta=new Map();for(const mark of marks){if(seen.has(mark.lab_code))continue;seen.add(mark.lab_code);let data={};try{data=JSON.parse(mark.answers_text||"{}")}catch(e){}meta.set(mark.lab_code,{title:mark.module_title,archived:data.archived===true})}
-   for(let i=unique.length-1;i>=0;i--){const mark=meta.get(unique[i].lab_code);if(mark?.archived)unique.splice(i,1);else if(mark?.title)unique[i].module_title=mark.title}
+   for(let i=unique.length-1;i>=0;i--){const mark=meta.get(unique[i].lab_code);if(mark?.title)unique[i].module_title=mark.title}
   }
   window.independentPublished=unique;
   box.innerHTML=unique.length?unique.map((row,i)=>'<div class="question"><b>'+esc(row.module_title)+'</b><div class="muted">'+esc(new Date(row.created_at).toLocaleString("ro-RO"))+'</div><button class="btn alt" data-restore="'+i+'">Deschide banca și rezultatele</button></div>').join(""):'<p>Nu există examene publicate de acest profesor.</p>';
@@ -145,7 +145,7 @@ async function openSavedExam(id){
   if(!r.ok)throw Error("Nu se poate încărca examenul: "+(await r.text()).slice(0,160));
   const rows=await r.json();if(!rows.length)throw Error("Examenul nu a fost găsit pentru acest profesor.");
   const cfg=JSON.parse(rows[0].answers_text);
-  const meta=await catalogMeta(id,state.teacher);if(meta?.archived)throw Error("Acest examen a fost eliminat din catalog.");
+  const meta=await catalogMeta(id,state.teacher);
   if(meta?.title)cfg.title=meta.title;
   state.config=cfg;state.questions=cfg.questions||[];state.session=null;
   renderTeacher();loadResults();
