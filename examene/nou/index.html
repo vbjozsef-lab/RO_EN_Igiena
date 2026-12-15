@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ro"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Examen nou · Igienă Campus</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
@@ -361,8 +361,8 @@ function showExam(i){
  const c=state.config,elapsed=(Date.now()-state.started)/60000;if(elapsed>=c.duration){finish();return}
  const item=state.items[i],multi=isMulti(item),chosen=state.answers[i],selected=Array.isArray(chosen)?chosen:chosen===undefined?[]:[chosen];
  $("#app").innerHTML='<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(c.title)+'</b><span class="tag">Întrebarea '+(i+1)+'/'+state.items.length+' · <span id="timer">'+Math.max(0,Math.ceil(c.duration*60-(Date.now()-state.started)/1000))+' sec</span></span></div><p class="muted">Rămâneți în ecran complet și nu schimbați fila sau aplicația.</p></div>'+
- '<div class="card"><div class="tag" style="display:inline-block;margin-bottom:12px">'+(multi?'Răspunsuri multiple – selectați TOATE variantele corecte':'Un singur răspuns – selectați o variantă')+'</div><h2>'+esc(item.q)+'</h2>'+
- item.o.map((opt,j)=>'<button type="button" aria-pressed="'+selected.includes(j)+'" class="opt '+(selected.includes(j)?"selected":"")+'" data-answer="'+j+'">'+(multi?'☐ ':'')+String.fromCharCode(65+j)+'. '+esc(opt)+(multi&&selected.includes(j)?' ✓':'')+'</button>').join("")+'</div>'+
+ '<div class="card"><div class="tag" style="display:inline-block;margin-bottom:12px">'+(multi?'Răspunsuri multiple – selectați TOATE variantele corecte':'Un singur răspuns – selectați o variantă')+'</div><h2 lang="hu" translate="no" class="notranslate">'+esc(item.q)+'</h2>'+
+ item.o.map((opt,j)=>'<button type="button" lang="hu" translate="no" aria-pressed="'+selected.includes(j)+'" class="opt notranslate '+(selected.includes(j)?"selected":"")+'" data-answer="'+j+'">'+(multi?'☐ ':'')+String.fromCharCode(65+j)+'. '+esc(opt)+(multi&&selected.includes(j)?' ✓':'')+'</button>').join("")+'</div>'+
  '<div class="row" style="justify-content:space-between">'+(i?'<button class="btn alt" id="prev">← Înapoi</button>':'<span></span>')+'<button class="btn" id="next">'+(i===state.items.length-1?"Finalizează":"Următoarea →")+'</button></div>';
  $$("[data-answer]").forEach(b=>b.onclick=()=>{
   const j=Number(b.dataset.answer);
