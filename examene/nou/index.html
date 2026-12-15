@@ -280,7 +280,10 @@ async function studentEntry(token){$("#app").innerHTML='<div class="card">Verifi
  const id=$("#studentId").value.trim();if(id.length<3){note("Introduceți "+field.toLowerCase()+".");return}
  const btn=$("#begin");btn.disabled=true;
  // Request fullscreen in the original click gesture, before asynchronous server checks.
- const fullscreenRequest=document.fullscreenElement?Promise.resolve():(document.fullscreenEnabled&&document.documentElement.requestFullscreen?document.documentElement.requestFullscreen():Promise.reject(Error("Ecranul complet nu este disponibil în acest browser.")));
+ const onIPhone=/iPhone|iPod/i.test(navigator.userAgent);
+ state.mobileCompat=onIPhone;
+ // An iPhone cannot fullscreen a normal HTML exam. Do not block its exam start.
+ const fullscreenRequest=onIPhone?Promise.resolve():document.fullscreenElement?Promise.resolve():(document.fullscreenEnabled&&document.documentElement.requestFullscreen?document.documentElement.requestFullscreen():Promise.reject(Error("Ecranul complet nu este disponibil în acest browser.")));
  try{
   await fullscreenRequest;
   // Check AGAIN at the actual start, to reject candidates who opened a QR before revocation.
@@ -303,11 +306,11 @@ function examLeaveWarning(){
  if($("#examLeaveOverlay"))return;
  const overlay=document.createElement("div");overlay.id="examLeaveOverlay";
  overlay.style.cssText="position:fixed;inset:0;background:rgba(9,24,52,.9);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px";
- overlay.innerHTML='<section role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" style="max-width:530px;background:white;border-radius:20px;padding:26px;width:100%;box-shadow:0 20px 70px #0005"><h2 id="leaveTitle" style="color:#b91c1c">⚠️ Primul avertisment (1/2)</h2><p>Ați ieșit din ecranul complet sau ați schimbat aplicația. <b>La a doua ieșire, examenul este anulat automat și nota este 0.</b></p><button id="resumeExam" class="btn">Revin la examen în ecran complet</button><div id="fullscreenError" class="muted small"></div></section>';
+ overlay.innerHTML='<section role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" style="max-width:530px;background:white;border-radius:20px;padding:26px;width:100%;box-shadow:0 20px 70px #0005"><h2 id="leaveTitle" style="color:#b91c1c">⚠️ Primul avertisment (1/2)</h2><p>'+(state.mobileCompat?'Ați schimbat aplicația sau fila.':'Ați ieșit din ecranul complet sau ați schimbat aplicația.')+' <b>La a doua ieșire, examenul este anulat automat și nota este 0.</b></p><button id="resumeExam" class="btn">'+(state.mobileCompat?'Revin la examen':'Revin la examen în ecran complet')+'</button><div id="fullscreenError" class="muted small"></div></section>';
  document.body.appendChild(overlay);
  $("#resumeExam").onclick=async()=>{
   try{
-   if(!document.fullscreenElement){
+   if(!state.mobileCompat&&!document.fullscreenElement){
     if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)throw Error("Browserul nu permite ecran complet.");
     await document.documentElement.requestFullscreen();
    }
@@ -337,12 +340,12 @@ function examVisibilityChanged(){
  else if(!document.hidden&&state.leftExamTab){state.leftExamTab=false;examLeaveWarning()}
 }
 function examFullscreenChanged(){
- if(!state.unsaved||state.disqualified)return;
+ if(!state.unsaved||state.disqualified||state.mobileCompat)return;
  if(!document.fullscreenElement)examLeaveWarning();
 }
 function enableExamGuard(){
  window.addEventListener("beforeunload",preventExamClose);
- document.addEventListener("fullscreenchange",examFullscreenChanged);
+ if(!state.mobileCompat)document.addEventListener("fullscreenchange",examFullscreenChanged);
  document.addEventListener("visibilitychange",examVisibilityChanged);
 }
 function disableExamGuard(){
