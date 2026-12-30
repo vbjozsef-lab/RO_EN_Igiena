@@ -5618,16 +5618,27 @@ function AdminPanel({onBack, teacherName}) {
               ))}
             </div>
 
-            {/* filters + export */}
-            <div style={{display:"flex",gap:10,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
-              <input style={{...S.input,flex:1,minWidth:160}} placeholder={T("res_search")} value={nameFilter} onChange={e=>setNameFilter(e.target.value)}/>
-              <ChoiceGrid6 value={semFilter} onSelect={setSemFilter} options={[{value:"all",label:"Toate semestrele"},...allSemesters.map(s=>({value:s,label:s})),{value:"",label:"Fără semestru"}]} label="Semestru" compact/>
-              <ChoiceGrid6 value={specFilter} onSelect={setSpecFilter} options={[{value:"all",label:"Toate specializările"},...allSpecs.map(s=>({value:s,label:s})),{value:"",label:"Fără specializare"}]} label="Specializare" compact/>
-              <ChoiceGrid6 value={grpFilter} onSelect={setGrpFilter} options={[{value:"all",label:"Toate grupele"},...allGroups.map(g=>({value:g,label:g}))]} label="Grupă" compact/>
-              <ChoiceGrid6 value={labFilter} onSelect={setLabFilter} options={[{value:"all",label:"Toate LP-urile"},...LABS.map(l=>({value:l.id,label:l.code}))]} label="LP" compact/>
-              <button style={{...S.btnG,width:"auto",padding:"10px 16px",fontSize:13,background:"linear-gradient(135deg,#059669,#047857)"}} onClick={exportCSV}>
-                📥 CSV
-              </button>
+            {/* compact filters + export: no dozens of expanded group buttons */}
+            <div style={{background:"#fff",border:"1px solid #e0e7f2",borderRadius:14,padding:"14px 16px",marginBottom:14,boxShadow:"0 2px 8px rgba(99,102,241,0.04)"}}>
+              <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:12}}>
+                <input aria-label="Caută student după nume sau nr. matricol" style={{...S.input,flex:"1 1 270px",minWidth:200,margin:0}} placeholder={T("res_search")} value={nameFilter} onChange={e=>setNameFilter(e.target.value)}/>
+                <button style={{...S.btnG,width:"auto",padding:"11px 16px",fontSize:13,background:"linear-gradient(135deg,#059669,#047857)",whiteSpace:"nowrap"}} onClick={exportCSV}>📥 CSV</button>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10}}>
+                {[
+                  {label:"Semestru",value:semFilter,change:setSemFilter,options:[{value:"all",label:"Toate semestrele"},...allSemesters.map(v=>({value:v,label:v})),{value:"",label:"Fără semestru"}]},
+                  {label:"Specializare",value:specFilter,change:setSpecFilter,options:[{value:"all",label:"Toate specializările"},...allSpecs.map(v=>({value:v,label:v})),{value:"",label:"Fără specializare"}]},
+                  {label:"Grupă",value:grpFilter,change:setGrpFilter,options:[{value:"all",label:"Toate grupele"},...allGroups.map(v=>({value:v,label:v}))]},
+                  {label:"Lucrare practică",value:labFilter,change:setLabFilter,options:[{value:"all",label:"Toate LP-urile"},...LABS.map(v=>({value:v.id,label:v.code}))]}
+                ].map(filter=>(
+                  <label key={filter.label} style={{display:"flex",flexDirection:"column",gap:5,fontSize:12,fontWeight:700,color:"#475569",margin:0,minWidth:0}}>
+                    {filter.label}
+                    <select aria-label={filter.label} value={filter.value} onChange={e=>filter.change(e.target.value)} style={{width:"100%",minWidth:0,padding:"10px 11px",borderRadius:9,border:"1px solid #cbd5e1",background:"#f8fafc",color:"#1e293b",fontSize:13,fontWeight:500}}>
+                      {filter.options.map(opt=><option key={String(opt.value)} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
             </div>
 
             {hasMore && (
