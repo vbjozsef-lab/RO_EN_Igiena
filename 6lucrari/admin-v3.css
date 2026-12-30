@@ -1199,3 +1199,74 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Compact nested filters in the 6 LP results view (2026-12-30).
+   The legacy toolbar styled direct children; the new markup groups the controls.
+   Do not let a select grow vertically inside its flex-column label. */
+.lp-studio .studio-tab-content .studio-results > div:nth-child(2){
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr);
+  align-items:end!important;
+  gap:12px!important;
+  padding:14px 16px!important;
+}
+.lp-studio .studio-results > div:nth-child(2) > div:first-child{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:8px!important;
+  min-width:0!important;
+  margin:0!important;
+}
+.lp-studio .studio-results > div:nth-child(2) > div:first-child > input{
+  flex:1 1 0%!important;
+  width:100%!important;
+  min-width:0!important;
+  height:43px!important;
+  min-height:43px!important;
+  padding:10px 12px!important;
+}
+.lp-studio .studio-results > div:nth-child(2) > div:first-child > button{
+  flex:0 0 auto!important;
+  width:auto!important;
+  min-height:43px!important;
+  padding:10px 15px!important;
+}
+.lp-studio .studio-results > div:nth-child(2) > div:nth-child(2){
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  gap:10px!important;
+  min-width:0!important;
+  align-items:start!important;
+}
+.lp-studio .studio-results > div:nth-child(2) > div:nth-child(2) > label{
+  min-width:0!important;
+  gap:5px!important;
+}
+.lp-studio .studio-results > div:nth-child(2) > div:nth-child(2) > label > select{
+  flex:0 0 auto!important;
+  width:100%!important;
+  min-width:0!important;
+  height:43px!important;
+  min-height:43px!important;
+  max-height:43px!important;
+  padding:8px 10px!important;
+  appearance:auto!important;
+  -webkit-appearance:menulist!important;
+  cursor:pointer;
+}
+@media(min-width:1500px){
+  .lp-studio .studio-tab-content .studio-results > div:nth-child(2){
+    grid-template-columns:minmax(280px,1fr) minmax(0,2.7fr);
+  }
+}
+@media(max-width:950px){
+  .lp-studio .studio-results > div:nth-child(2) > div:nth-child(2){
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
+@media(max-width:420px){
+  .lp-studio .studio-results > div:nth-child(2) > div:nth-child(2){
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+}
