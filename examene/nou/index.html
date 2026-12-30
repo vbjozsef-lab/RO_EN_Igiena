@@ -40,7 +40,7 @@ const rnd=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.rando
 const note=(s,good=false)=>{const e=$("#feedback");if(e)e.innerHTML='<div class="'+(good?"good":"bad")+'">'+esc(s)+'</div>';};
 function sb(path,options={}){return fetch(SB+"/rest/v1/"+path,{...options,headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+KEY,"Prefer":options.prefer||"return=minimal",...(options.headers||{})}})}
 function teacherAccess(){try{const x=JSON.parse(sessionStorage.getItem("igiena_teacher_portal_v1")||"null");return x&&x.teacher&&Date.now()-Number(x.at)<8*3600000&&Date.now()>=Number(x.at)?x.teacher:""}catch(e){return""}}
-const defaultCfg=()=>({id:"IND-"+uid(),title:"Examen independent",mode:"common",identity:"name",count:20,minPer:1,maxPer:3,duration:60,questions:[]});
+const defaultCfg=()=>({id:"IND-"+uid(),title:"Examen independent",mode:"common",identity:"name",count:20,minPer:1,maxPer:3,duration:60,questions:[],roster:[]});
 function correctIndexes(q){return Array.isArray(q.c)?q.c.map(Number):[Number(q.c)]}
 function isMulti(q){return q.type==="multi"||correctIndexes(q).length>1}
 function normalizeQuestion(q){
@@ -61,7 +61,7 @@ function answersCorrect(item,selected){
  const chosen=(Array.isArray(selected)?selected:selected===undefined?[]:[selected]).map(Number).sort((a,b)=>a-b);
  return expected.length===chosen.length&&expected.every((v,i)=>v===chosen[i]);
 }
-function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x}))};}
+function data(){let c=state.config||defaultCfg();return {...c,title:$("#title")?.value.trim()||c.title,count:Number($("#count")?.value||c.count),duration:Number($("#duration")?.value||c.duration),minPer:Number($("#minPer")?.value||0),maxPer:Number($("#maxPer")?.value||1),mode:$("#mode")?.value||c.mode,identity:$("#identity")?.value||c.identity,questions:state.questions.map(x=>({...x})),roster:Array.isArray(c.roster)?c.roster.map(x=>({...x})):[]};}
 function questionKey(q){
  return String(q?.q||"").normalize("NFKC").toLocaleLowerCase("hu-HU").replace(/[^\p{L}\p{N}]+/gu," ").trim().replace(/\s+/g," ");
 }
@@ -92,6 +92,8 @@ function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const
  '<section class="card"><h2>2. Configurare examen</h2><label>Denumire examen</label><input id="title" value="'+attr(c.title)+'"><div class="grid"><div><label>Întrebări / test</label><input type="number" id="count" min="1" max="200" value="'+c.count+'"></div><div><label>Durată (minute)</label><input type="number" id="duration" min="5" max="240" value="'+c.duration+'"></div></div>'+
  '<label>Distribuire între studenți</label><select id="mode"><option value="common" '+(c.mode==="common"?"selected":"")+'>Aceleași întrebări, ordine diferită</option><option value="individual" '+(c.mode==="individual"?"selected":"")+'>Combinații diferite din banca de întrebări</option></select>'+
  '<label>Identificare student</label><select id="identity"><option value="name" '+(c.identity==="name"?"selected":"")+'>Nume și prenume</option><option value="matricol" '+(c.identity==="matricol"?"selected":"")+'>Număr matricol</option></select>'+
+ '<div class="notice"><b>Listă studenți (CSV)</b><p>Exportați din Excel ca CSV UTF-8 cu două coloane: <b>Nume</b> și <b>Numar matricol</b>. Încarcați lista înainte de publicare. Pentru lista importată, accesul se face cu numărul matricol.</p><input type="file" id="rosterCSV" accept=".csv,text/csv,text/plain"><div class="row"><button id="templateRoster" class="btn alt" type="button">Descarcă model CSV</button><button id="clearRoster" class="btn alt" type="button">Șterge lista din editor</button></div><p id="rosterStatus" class="muted">'+(Array.isArray(c.roster)&&c.roster.length?c.roster.length+" studenți importați": "Nu există încă o listă importată.")+'</p></div>'+
+ 
  '<div class="grid"><div><label>Min. întrebări / PPT</label><input id="minPer" type="number" min="0" max="200" value="'+c.minPer+'"></div><div><label>Max. întrebări / PPT</label><input id="maxPer" type="number" min="1" max="200" value="'+c.maxPer+'"></div></div>'+
  '<p class="muted">Exemplu: 20 de întrebări, min. 1 și max. 3 din fiecare PPT; banca poate conține 100 de întrebări.</p>'+
  '<div class="row"><button id="validate" class="btn alt">Verifică distribuția</button><button class="btn" id="publish">Publică și generează QR</button></div><div id="feedback"></div><div id="sessionBox"></div></section></div>'+
@@ -101,6 +103,9 @@ function renderTeacher(){const c=state.config||defaultCfg();state.config=c;const
 }
 function bindTeacher(){
  $("#json").onchange=importJson;
+ $("#rosterCSV").onchange=importRosterCSV;
+ $("#templateRoster").onclick=()=>downloadCSV("model_lista_studenti.csv","Nume;Numar matricol\r\nPopescu Ana;123456\r\nIonescu Andrei;123457");
+ $("#clearRoster").onclick=()=>{if(!state.config?.roster?.length||confirm("Ștergeți lista de studenți doar din editor?")){state.config.roster=[];renderTeacher()}};
  $("#export").onclick=()=>download("banca-intrebari.json",JSON.stringify({questions:state.questions},null,2));
  $("#addq").onclick=addQuestion;$("#validate").onclick=validatePlan;$("#publish").onclick=publish;
  $("#reloadResults").onclick=loadResults;$("#listPublished").onclick=loadPublished;
@@ -108,6 +113,51 @@ function bindTeacher(){
  $$("[data-edit]").forEach(b=>b.onclick=()=>{const ix=Number(b.dataset.edit),q=state.questions[ix];if(isMulti(q)||q.o.length!==4){alert("Această întrebare are mai multe răspunsuri corecte sau alt număr de variante. Păstrați-o în forma originală; pentru modificare, importați o bancă JSON corectată.");return;}$("#qppt").value=q.ppt;$("#qq").value=q.q;q.o.forEach((v,i)=>$("#qo"+i).value=v);$("#qc").value=q.c;$("#qd").value=q.difficulty;$("#qsource").value=q.source;state.questions.splice(ix,1);note("Întrebarea a fost încărcată în editor. Salvați varianta corectată.");});
 }
 function download(name,data){const blob=new Blob([data],{type:"application/json;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+function downloadCSV(name,text){
+ const blob=new Blob(["\uFEFF"+text],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function parseCSV(input){
+ const text=input.replace(/^\uFEFF/,""),delimiter=(text.split(/\r?\n/,1)[0].match(/;/g)||[]).length >= (text.split(/\r?\n/,1)[0].match(/,/g)||[]).length?";":",";
+ const rows=[];let fields=[],field="",quoted=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted}
+  else if(c===delimiter&&!quoted){fields.push(field.trim());field=""}
+  else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&text[i+1]==="\n")i++;fields.push(field.trim());if(fields.some(Boolean))rows.push(fields);fields=[];field=""}
+  else field+=c;
+ }
+ if(quoted)throw Error("CSV invalid: ghilimele neînchise.");
+ fields.push(field.trim());if(fields.some(Boolean))rows.push(fields);
+ return rows;
+}
+async function importRosterCSV(event){
+ try{
+  const file=event.target.files?.[0];if(!file)return;
+  if(file.size>2e6)throw Error("Fișierul CSV este prea mare (max. 2 MB).");
+  const rows=parseCSV(await file.text());
+  if(rows.length<2)throw Error("CSV fără studenți sau fără antet.");
+  const clean=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const headers=rows[0].map(clean);
+  const nameCol=headers.findIndex(x=>["nume","numeprenume","numecomplet","student","name"].includes(x));
+  const codeCol=headers.findIndex(x=>["numarmatricol","nrmatricol","matricol","codmatricol","studentid"].includes(x));
+  if(nameCol<0||codeCol<0||nameCol===codeCol)throw Error("Antet obligatoriu: Nume;Numar matricol.");
+  const roster=[],seen=new Set();
+  for(let i=1;i<rows.length;i++){
+   const name=String(rows[i][nameCol]||"").trim(),matricol=String(rows[i][codeCol]||"").trim();
+   if(!name||!matricol)throw Error("Rândul "+(i+1)+" are numele sau numărul matricol lipsă.");
+   if(!/^[\p{L}\p{M} .,'-]{2,160}$/u.test(name))throw Error("Nume invalid la rândul "+(i+1)+".");
+   if(matricol.length>64)throw Error("Număr matricol prea lung la rândul "+(i+1)+".");
+   const key=matricol.toUpperCase();if(seen.has(key))throw Error("Număr matricol duplicat: "+matricol);
+   seen.add(key);roster.push({name,matricol});
+  }
+  if(!roster.length)throw Error("Niciun student valid.");
+  if(state.config.roster?.length&&!confirm("Înlocuiți lista de "+state.config.roster.length+" studenți cu lista nouă ("+roster.length+")?"))return;
+  state.config.roster=roster;state.config.identity="matricol";
+  renderTeacher();note(roster.length+" studenți încărcați. Alegeți Publică și generează QR pentru a salva lista împreună cu examenul.",true);
+ }catch(e){alert("Lista studenților nu a fost importată: "+e.message)}
+}
 async function importJson(e){
  try{
   const file=e.target.files?.[0];if(!file)return;
