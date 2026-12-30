@@ -177,6 +177,7 @@ async function importJson(e){
 function addQuestion(){const q=normalizeQuestion({q:$("#qq").value,o:[0,1,2,3].map(i=>$("#qo"+i).value),c:Number($("#qc").value),ppt:$("#qppt").value||"PPT 1",difficulty:$("#qd").value,source:$("#qsource").value});if(!validQuestion(q)){alert("Completați enunțul, cele 4 opțiuni distincte și răspunsul corect.");return}state.questions.push(q);renderTeacher()}
 function validatePlan(){try{const c=data();if(c.questions.some(x=>!validQuestion(x)))throw Error("Există întrebări invalide în bancă. Corectați sau ștergeți.");const pool=selectQuestions(c),counts={};pool.forEach(x=>counts[x.ppt]=(counts[x.ppt]||0)+1);note("Distribuție validă: "+Object.entries(counts).map(x=>x.join(": ")).join(" · "),true);return c}catch(e){note(e.message);return null}}
 async function publish(){const c=validatePlan();if(!c)return;
+ if(c.roster?.length&&c.identity!=="matricol"){note("Cu lista de studenți importată, selectați identificarea prin Număr matricol.");return}
  if(!confirm("Ați verificat toate răspunsurile și sursele? Publicați un examen nou cu "+c.count+" întrebări/test?"))return;
  $("#publish").disabled=true;
  try{const base=selectQuestions(c),stored={...c,commonIds:c.mode==="common"?base.map(x=>x.id):null,createdAt:Date.now(),teacher:state.teacher};
@@ -324,7 +325,7 @@ function showDetail(row){
 }
 async function studentEntry(token){$("#app").innerHTML='<div class="card">Verificăm sesiunea QR…</div>';try{const r=await sb("sessions?id=eq."+encodeURIComponent(token)+"&select=*");if(!r.ok)throw Error("Nu se poate verifica sesiunea.");const rows=await r.json(),s=rows[0];if(!s||!String(s.lab_code).startsWith("IND-"))throw Error("Cod QR invalid.");const expiry=Number(s.expires_at)||Date.parse(s.expires_at);if(Date.now()>expiry)throw Error("Sesiunea QR a expirat.");if(await qrRevoked(token))throw Error("Codul QR a fost anulat de profesor. Nu sunt acceptate înscrieri noi.");
  const b=await sb("results?lab_code=eq."+encodeURIComponent(s.lab_code)+"&module=eq.independent_bank_v1&select=answers_text&order=created_at.desc&limit=1");if(!b.ok)throw Error("Banca de întrebări nu poate fi încărcată.");const bank=await b.json();if(!bank.length)throw Error("Nu există o bancă publicată.");state.config=JSON.parse(bank[0].answers_text);const renamed=await catalogMeta(s.lab_code);if(renamed?.title)state.config.title=renamed.title;state.session=s;
- const field=state.config.identity==="name"?"Nume și prenume":"Număr matricol";
+ const field=state.config.roster?.length?"Număr matricol":state.config.identity==="name"?"Nume și prenume":"Număr matricol";
  $("#app").innerHTML='<div class="card" style="max-width:560px;margin:20px auto"><h1>'+esc(state.config.title)+'</h1><p>'+state.config.count+' întrebări · '+state.config.duration+' minute</p><label>'+field+'</label><input id="studentId" autocomplete="name" placeholder="'+field+'"><button id="begin" class="btn" style="margin-top:15px">Începe examenul</button><div id="feedback"></div></div>';
  $("#begin").onclick=async()=>{
  const id=$("#studentId").value.trim();if(id.length<3){note("Introduceți "+field.toLowerCase()+".");return}
@@ -339,8 +340,15 @@ async function studentEntry(token){$("#app").innerHTML='<div class="card">Verifi
   // Check AGAIN at the actual start, to reject candidates who opened a QR before revocation.
   if(await qrRevoked(token))throw Error("Codul QR a fost anulat. Nu mai puteți începe acest examen.");
   if(Date.now()>expiry)throw Error("Codul QR a expirat.");
-  if(await studentPreviouslyEliminated(token,id))throw Error("Ați fost eliminat din acest examen pentru două ieșiri din ecranul complet.");
-  state.student={name:id,matricol:state.config.identity==="matricol"?id:""};
+  const roster=Array.isArray(state.config.roster)?state.config.roster:[];
+  let registered=null;
+  if(roster.length){
+   registered=roster.find(x=>String(x.matricol).trim().toUpperCase()===id.toUpperCase());
+   if(!registered)throw Error("Numărul matricol nu este în lista studenților înscriși la acest examen.");
+  }
+  const realName=registered?registered.name:id;
+  if(await studentPreviouslyEliminated(token,realName))throw Error("Ați fost eliminat din acest examen pentru două ieșiri din ecranul complet.");
+  state.student={name:realName,matricol:registered?registered.matricol:state.config.identity==="matricol"?id:""};
   startStudent();
   if(!state.unsaved)throw Error("Examenul nu a putut fi inițiat.");
  }catch(e){if(!state.unsaved&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});note(e.message);btn.disabled=false}
