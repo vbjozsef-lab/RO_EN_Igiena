@@ -5393,11 +5393,7 @@ function AdminPanel({onBack, teacherName}) {
             })[tab]||"Panou de control"}</h1>
             <p className="studio-heading-description">{SIX_STUDIO_HELP[tab]||"Gestionați activitățile cursului."}</p>
           </div>
-          <div className="workspace-intro-tools studio-heading-tools">
-            <label className="workspace-jump-label" htmlFor="workspace-jump-6">Navigare rapidă</label>
-            <ChoiceGrid6 value={tab} onSelect={setTab} options={[{value:"qr",label:"Generează QR"},{value:"preview",label:"Quiz"},{value:"activities",label:"Activități"},{value:"results",label:"Rezultate"},{value:"quizAverages",label:"Medii Quiz"},{value:"examResults",label:"Rezultate examen"},{value:"laborator",label:"Laborator animat"},{value:"prezentari",label:"Prezentări"},{value:"prezenta",label:"Prezență"},{value:"fisiere",label:"Fișiere"},{value:"nomenclator",label:"Nomenclator"}]} label="Navigare rapidă" compact/>
-            <span className="workspace-pill">● 6 LP · RO</span>
-          </div>
+
         </div>
 
         {tab==="qr" && (
