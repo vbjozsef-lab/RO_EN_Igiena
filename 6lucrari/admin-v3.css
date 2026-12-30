@@ -537,17 +537,25 @@
 }
 .lp-studio .studio-report-table tbody tr:hover td{background:#f6f9ff!important}
 .lp-studio .studio-attendance-filters{
-  display:flex!important;align-items:center!important;
+  display:flex!important;align-items:flex-end!important;flex-wrap:wrap!important;
   background:#fff!important;border:1px solid #e4eaf4!important;
-  border-radius:16px!important;padding:15px!important;gap:10px!important;
-  margin-bottom:17px!important;
+  border-radius:14px!important;padding:12px 14px!important;gap:10px!important;
+  margin-bottom:14px!important;
   box-shadow:0 4px 16px rgba(24,43,77,.025);
 }
-.lp-studio .studio-attendance-filters select{
-  width:auto!important;flex:1 1 185px!important;max-width:100%;
-  min-height:43px!important;font-size:12px!important;
-  border-color:#dfe6f1!important;border-radius:10px!important;
-  padding:9px 12px!important;
+.lp-studio .studio-attendance-filters > label{
+  flex:1 1 185px!important;min-width:0!important;max-width:300px;
+  margin:0!important;gap:5px!important;
+}
+.lp-studio .studio-attendance-filters > label > select{
+  display:block!important;
+  flex:0 0 auto!important;
+  width:100%!important;min-width:0!important;max-width:100%;
+  height:40px!important;min-height:40px!important;max-height:40px!important;
+  padding:7px 10px!important;font-size:13px!important;
+  border-color:#dfe6f1!important;border-radius:9px!important;
+  appearance:auto!important;-webkit-appearance:menulist!important;
+  cursor:pointer;
 }
 .lp-studio .studio-attendance-filters button{
   width:auto!important;min-height:43px!important;
@@ -604,7 +612,8 @@
   .lp-studio .studio-report-header h2,.lp-studio .studio-report-header h3{font-size:16px!important}
   .lp-studio .studio-report-header button{width:100%!important}
   .lp-studio .studio-attendance-filters{padding:11px!important}
-  .lp-studio .studio-attendance-filters select{flex-basis:100%!important}
+  .lp-studio .studio-attendance-filters > label{flex:1 1 140px!important;max-width:none}
+  .lp-studio .studio-attendance-filters > button{flex:0 0 auto!important}
   .lp-studio .studio-report-table table{min-width:600px}
 }
 
@@ -707,9 +716,9 @@
   min-width:155px!important;
 }
 .lp-studio .studio-results > div:nth-child(2) select{
-  flex:1 1 140px!important;
-  width:auto!important;
-  min-width:120px!important;
+  flex:0 0 auto!important;
+  width:100%!important;
+  min-width:0!important;
 }
 .lp-studio .studio-results > div:nth-child(2) button{
   min-height:43px!important;
@@ -781,7 +790,7 @@
     flex-basis:100%!important;
   }
   .lp-studio .studio-results > div:nth-child(2) select{
-    flex:1 1 calc(50% - 8px)!important;
+    flex:0 0 auto!important;
     min-width:0!important;
   }
   .lp-studio .studio-results > div:nth-child(2) button{
@@ -1247,10 +1256,10 @@
   flex:0 0 auto!important;
   width:100%!important;
   min-width:0!important;
-  height:43px!important;
-  min-height:43px!important;
-  max-height:43px!important;
-  padding:8px 10px!important;
+  height:40px!important;
+  min-height:40px!important;
+  max-height:40px!important;
+  padding:7px 10px!important;
   appearance:auto!important;
   -webkit-appearance:menulist!important;
   cursor:pointer;
@@ -1269,4 +1278,19 @@
   .lp-studio .studio-results > div:nth-child(2) > div:nth-child(2){
     grid-template-columns:minmax(0,1fr)!important;
   }
+}
+
+/* Single-line teacher dropdowns: never inherit a flex-basis in pixels from
+   a horizontal toolbar. A flex-column label would interpret it as height. */
+.lp-studio .studio-tab-content label > select:not([multiple]):not([size]){
+  flex:0 0 auto!important;
+  height:40px!important;
+  min-height:40px!important;
+  max-height:40px!important;
+  box-sizing:border-box!important;
+  appearance:auto!important;
+  -webkit-appearance:menulist!important;
+}
+@media(max-width:420px){
+  .lp-studio .studio-attendance-filters > label{flex:1 1 100%!important;}
 }
