@@ -8861,14 +8861,23 @@ function PrezentaTab({results, labs}) {
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="studio-attendance-filters" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14,background:"#fff",padding:"10px 12px",borderRadius:12,border:"1px solid #e0e7ff"}}>
-        <ChoiceGrid6 value={yearFilter} onSelect={setYearFilter} options={[{value:"all",label:"Toți anii"},...["Anul I","Anul II","Anul III","Anul IV","Anul V","Anul VI"].map(y=>({value:y,label:y}))]} label="An" compact/>
-        <ChoiceGrid6 value={specFilter} onSelect={setSpecFilter} options={[{value:"all",label:"Toate specializările"},...specs.map(s=>({value:s,label:s}))]} label="Specializare" compact/>
-        <ChoiceGrid6 value={grpFilter} onSelect={setGrpFilter} options={[{value:"all",label:"Toate grupele"},...groups.map(g=>({value:g,label:"Grupa "+g}))]} label="Grupă" compact/>
-        {(yearFilter!=="all"||grpFilter!=="all"||specFilter!=="all") && (
+      {/* Compact attendance filters */}
+      <div className="studio-attendance-filters" style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"end",marginBottom:14,background:"#fff",padding:"12px 14px",borderRadius:12,border:"1px solid #e0e7ff"}}>
+        {[
+          {label:"An",value:yearFilter,change:setYearFilter,options:[{value:"all",label:"Toți anii"},...["Anul I","Anul II","Anul III","Anul IV","Anul V","Anul VI"].map(y=>({value:y,label:y}))]},
+          {label:"Specializare",value:specFilter,change:setSpecFilter,options:[{value:"all",label:"Toate specializările"},...specs.map(v=>({value:v,label:v}))]},
+          {label:"Grupă",value:grpFilter,change:setGrpFilter,options:[{value:"all",label:"Toate grupele"},...groups.map(v=>({value:v,label:"Grupa "+v}))]}
+        ].map(filter=>(
+          <label key={filter.label} style={{display:"flex",flexDirection:"column",gap:5,flex:"1 1 190px",minWidth:160,fontSize:12,fontWeight:700,color:"#475569",margin:0}}>
+            {filter.label}
+            <select aria-label={filter.label} value={filter.value} onChange={e=>filter.change(e.target.value)} style={{width:"100%",padding:"10px 11px",border:"1px solid #cbd5e1",borderRadius:9,background:"#f8fafc",color:"#1e293b",fontSize:13}}>
+              {filter.options.map(opt=><option key={String(opt.value)} value={opt.value}>{opt.label}</option>)}
+            </select>
+          </label>
+        ))}
+        {(yearFilter!=="all"||grpFilter!=="all"||specFilter!=="all")&&(
           <button onClick={()=>{setYearFilter("all");setGrpFilter("all");setSpecFilter("all");}}
-            style={{...sS,background:"#fef2f2",color:"#dc2626",border:"1.5px solid #fecaca",fontWeight:600}}>
+            style={{...sS,background:"#fef2f2",color:"#dc2626",border:"1.5px solid #fecaca",fontWeight:600,flex:"0 0 auto"}}>
             ✕ Reset
           </button>
         )}
